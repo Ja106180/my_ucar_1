@@ -1,0 +1,16 @@
+<?xml version="1.0"?> <launch>
+    <!-- Wi-Fi命令服务器节点 -->
+    <node pkg="xf_mic_asr_offline" type="wifi_command_server.py" name="wifi_command_server" output="screen">
+        <!-- 服务器监听地址，0.0.0.0表示监听所有网络接口 -->
+        <param name="host" value="0.0.0.0" />
+        <!-- 服务器端口 -->
+        <param name="port" value="8888" />
+        <!-- 运动控制参数 -->
+        <param name="line_vel_x" value="0.2" />
+        <param name="ang_vel_z" value="0.5" />
+        <param name="turn_line_vel_x" value="0.1" />
+    </node>
+    
+    <!-- 音频播放节点（如果还没有运行） -->
+    <node pkg="xf_mic_asr_offline" type="audio_player.py" name="audio_player" output="screen" />
+</launch>

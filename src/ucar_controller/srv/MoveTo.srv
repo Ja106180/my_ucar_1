@@ -1,0 +1,12 @@
+uint8 GOFORWARD = 0
+uint8 GOBACKWAWD= 1
+uint8 GOLEFT    = 2
+uint8 GORIGHT   = 3
+uint8 TURNLEFT  = 4
+uint8 TURNRIGHT = 5
+uint8 move_type
+float64 velocity
+float64 distance
+---
+bool success
+string message

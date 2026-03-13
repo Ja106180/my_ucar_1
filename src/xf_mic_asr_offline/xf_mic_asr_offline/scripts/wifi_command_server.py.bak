@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Wi-Fi命令接收服务器
+功能：接收其他小车通过Wi-Fi发送的命令，执行相应动作并播放语音反馈
+"""
+
+import rospy
+import socket
+import threading
+import json
+from std_msgs.msg import String, Int8
+from geometry_msgs.msg import Twist
+from xf_mic_asr_offline.srv import Get_Awake_Angle_srv
+
+class WiFiCommandServer:
+    def __init__(self):
+        # 初始化ROS节点
+        rospy.init_node("wifi_command_server", anonymous=True)
+        
+        # 获取参数
+        self.host = rospy.get_param("~host", "0.0.0.0")  # 监听所有网络接口
+        self.port = rospy.get_param("~port", 8888)  # 默认端口8888
+        
+        # 运动控制参数
+        self.line_vel_x = rospy.get_param("~line_vel_x", 0.2)  # 线速度
+        self.ang_vel_z = rospy.get_param("~ang_vel_z", 0.5)  # 角速度
+        self.turn_line_vel_x = rospy.get_param("~turn_line_vel_x", 0.1)  # 转向时的线速度
+        
+        # 创建ROS发布者
+        self.vel_pub = rospy.Publisher("ori_vel", Twist, queue_size=1)
+        self.cmd_vel_pub = rospy.Publisher("cmd_vel", Twist, queue_size=1)
+        self.audio_play_pub = rospy.Publisher("audio_play", String, queue_size=1)
+        self.cmd_vel_flag_pub = rospy.Publisher("cmd_vel_flag", Int8, queue_size=1)
+        self.follow_flag_pub = rospy.Publisher("follow_flag", Int8, queue_size=1)
+        self.awake_flag_pub = rospy.Publisher("awake_flag", Int8, queue_size=1)
+        
+        # 命令到动作和语音的映射
+        self.command_map = {
+            "前进": {
+                "action": self.move_forward,
+                "audio": "car_front.wav"
+            },
+            "后退": {
+                "action": self.move_backward,
+                "audio": "car_back.wav"
+            },
+            "左转": {
+                "action": self.turn_left,
+                "audio": "turn_left.wav"
+            },
+            "右转": {
+                "action": self.turn_right,
+                "audio": "turn_right.wav"
+            },
+            "停止": {
+                "action": self.stop,
+                "audio": "stop.wav"
+            },
+            "休眠": {
+                "action": self.sleep,
+                "audio": "sleep.wav"
+            },
+            "唤醒": {
+                "action": self.awake,
+                "audio": "awake.wav"
+            },
+            "寻找声源": {
+                "action": self.find_voice_source,
+                "audio": "search_voice.wav"
+            },
+            "获取方位": {
+                "action": self.get_direction,
+                "audio": None  # 方位检测不播放默认语音
+            }
+        }
+        
+        # 创建TCP服务器socket
+        self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.server_socket.bind((self.host, self.port))
+        self.server_socket.listen(5)  # 最多5个连接
+        
+        rospy.loginfo("Wi-Fi命令服务器已启动，监听地址: %s:%d", self.host, self.port)
+        
+        # 启动服务器线程
+        self.running = True
+        self.server_thread = threading.Thread(target=self._server_loop)
+        self.server_thread.daemon = True
+        self.server_thread.start()
+        
+    def move_forward(self):
+        """前进"""
+        cmd_msg = Twist()
+        cmd_msg.linear.x = self.line_vel_x
+        cmd_msg.angular.z = 0
+        self.vel_pub.publish(cmd_msg)
+        
+        flag_msg = Int8()
+        flag_msg.data = 1
+        self.cmd_vel_flag_pub.publish(flag_msg)
+        rospy.loginfo("执行命令: 前进")
+        
+    def move_backward(self):
+        """后退"""
+        cmd_msg = Twist()
+        cmd_msg.linear.x = -self.line_vel_x
+        cmd_msg.angular.z = 0
+        self.vel_pub.publish(cmd_msg)
+        
+        flag_msg = Int8()
+        flag_msg.data = 1
+        self.cmd_vel_flag_pub.publish(flag_msg)
+        rospy.loginfo("执行命令: 后退")
+        
+    def turn_left(self):
+        """左转"""
+        cmd_msg = Twist()
+        cmd_msg.linear.x = self.turn_line_vel_x
+        cmd_msg.angular.z = self.ang_vel_z
+        self.vel_pub.publish(cmd_msg)
+        
+        flag_msg = Int8()
+        flag_msg.data = 1
+        self.cmd_vel_flag_pub.publish(flag_msg)
+        rospy.loginfo("执行命令: 左转")
+        
+    def turn_right(self):
+        """右转"""
+        cmd_msg = Twist()
+        cmd_msg.linear.x = self.turn_line_vel_x
+        cmd_msg.angular.z = -self.ang_vel_z
+        self.vel_pub.publish(cmd_msg)
+        
+        flag_msg = Int8()
+        flag_msg.data = 1
+        self.cmd_vel_flag_pub.publish(flag_msg)
+        rospy.loginfo("执行命令: 右转")
+        
+    def stop(self):
+        """停止"""
+        cmd_msg = Twist()
+        cmd_msg.linear.x = 0
+        cmd_msg.angular.z = 0
+        self.vel_pub.publish(cmd_msg)
+        
+        flag_msg = Int8()
+        flag_msg.data = 1
+        self.cmd_vel_flag_pub.publish(flag_msg)
+        rospy.loginfo("执行命令: 停止")
+        
+    def sleep(self):
+        """休眠"""
+        cmd_msg = Twist()
+        cmd_msg.linear.x = 0
+        cmd_msg.angular.z = 0
+        self.vel_pub.publish(cmd_msg)
+        
+        awake_flag_msg = Int8()
+        awake_flag_msg.data = 0
+        self.awake_flag_pub.publish(awake_flag_msg)
+        
+        flag_msg = Int8()
+        flag_msg.data = 1
+        self.cmd_vel_flag_pub.publish(flag_msg)
+        rospy.loginfo("执行命令: 休眠")
+        
+    def awake(self):
+        """唤醒"""
+        awake_flag_msg = Int8()
+        awake_flag_msg.data = 1
+        self.awake_flag_pub.publish(awake_flag_msg)
+        rospy.loginfo("执行命令: 唤醒")
+        
+    def find_voice_source(self):
+        """寻找声源"""
+        follow_flag_msg = Int8()
+        follow_flag_msg.data = 1
+        self.follow_flag_pub.publish(follow_flag_msg)
+        rospy.loginfo("执行命令: 寻找声源")
+        
+    def get_direction(self):
+        """获取方位（使用六麦克风矩阵）"""
+        try:
+            rospy.wait_for_service("get_awake_angle_srv", timeout=2.0)
+            get_angle_service = rospy.ServiceProxy("get_awake_angle_srv", Get_Awake_Angle_srv)
+            # 创建请求对象
+            req = Get_Awake_Angle_srv.Request()
+            req.get_awake_angle = 1
+            resp = get_angle_service(req)
+            
+            if resp.result == "success":
+                angle = resp.awake_angle
+                rospy.loginfo("检测到声源方位: %d度", angle)
+                return {"status": "success", "angle": int(angle), "message": "检测到声源方位: {}度".format(angle)}
+            else:
+                rospy.logwarn("方位检测失败: %s", resp.fail_reason)
+                return {"status": "failed", "message": resp.fail_reason}
+        except rospy.ROSException as e:
+            rospy.logerr("方位检测服务不可用: %s", str(e))
+            return {"status": "error", "message": "方位检测服务不可用"}
+        except Exception as e:
+            rospy.logerr("方位检测出错: %s", str(e))
+            return {"status": "error", "message": "方位检测出错: {}".format(str(e))}
+        
+    def play_audio(self, audio_file):
+        """播放语音反馈"""
+        if audio_file:
+            audio_msg = String()
+            audio_msg.data = audio_file
+            self.audio_play_pub.publish(audio_msg)
+            rospy.loginfo("播放语音: %s", audio_file)
+            
+    def handle_command(self, command, client_addr):
+        """处理接收到的命令"""
+        command = command.strip()
+        rospy.loginfo("收到来自 %s 的命令: %s", client_addr, command)
+        
+        # 检查命令是否在映射中
+        if command in self.command_map:
+            cmd_info = self.command_map[command]
+            
+            # 执行动作
+            result = cmd_info["action"]()
+            
+            # 播放语音反馈
+            if cmd_info["audio"]:
+                self.play_audio(cmd_info["audio"])
+            
+            # 如果是方位检测，返回详细信息
+            if command == "获取方位":
+                return {"status": "success", "command": command, "result": result}
+            else:
+                return {"status": "success", "command": command, "message": "命令执行成功"}
+        else:
+            rospy.logwarn("未知命令: %s", command)
+            return {"status": "error", "message": "未知命令: {}".format(command)}
+            
+    def handle_client(self, client_socket, client_addr):
+        """处理客户端连接"""
+        rospy.loginfo("客户端连接: %s", client_addr)
+        
+        try:
+            while self.running and not rospy.is_shutdown():
+                # 接收数据
+                data = client_socket.recv(1024).decode('utf-8')
+                if not data:
+                    break
+                
+                # 解析JSON命令（如果格式正确）
+                try:
+                    json_data = json.loads(data)
+                    command = json_data.get("command", "")
+                except json.JSONDecodeError:
+                    # 如果不是JSON，直接作为命令字符串处理
+                    command = data
+                
+                # 处理命令
+                result = self.handle_command(command, client_addr)
+                
+                # 发送响应
+                response = json.dumps(result, ensure_ascii=False)
+                client_socket.send(response.encode('utf-8'))
+                
+        except Exception as e:
+            rospy.logerr("处理客户端 %s 时出错: %s", client_addr, str(e))
+        finally:
+            client_socket.close()
+            rospy.loginfo("客户端断开连接: %s", client_addr)
+            
+    def _server_loop(self):
+        """服务器主循环"""
+        while self.running and not rospy.is_shutdown():
+            try:
+                client_socket, client_addr = self.server_socket.accept()
+                # 为每个客户端创建新线程
+                client_thread = threading.Thread(
+                    target=self.handle_client,
+                    args=(client_socket, client_addr)
+                )
+                client_thread.daemon = True
+                client_thread.start()
+            except socket.error as e:
+                if self.running:
+                    rospy.logerr("服务器socket错误: %s", str(e))
+                    
+    def shutdown(self):
+        """关闭服务器"""
+        rospy.loginfo("正在关闭Wi-Fi命令服务器...")
+        self.running = False
+        try:
+            self.server_socket.close()
+        except:
+            pass
+
+if __name__ == "__main__":
+    try:
+        server = WiFiCommandServer()
+        rospy.spin()
+    except rospy.ROSInterruptException:
+        pass
+    finally:
+        if 'server' in locals():
+            server.shutdown()

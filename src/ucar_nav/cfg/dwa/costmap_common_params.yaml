@@ -1,0 +1,52 @@
+footprint: [[0.14, -0.12], [0.14, 0.12],[-0.14, 0.12], [-0.14, -0.12]] 
+
+obstacle_layer:
+  enabled: true
+  max_obstacle_height: 1.6
+  min_obstacle_height: 0.2
+  obstacle_range: 3.0
+  raytrace_range: 3.5
+  inflation_radius: 0.15   # 全局/局部一致的膨胀半径
+  combination_method: 1
+  track_unknown_space: false
+
+  origin_z: 0.0
+  z_resolution: 0.2
+  z_voxels: 10
+  unknown_threshold: 15
+  mark_threshold: 0
+  publish_voxel_map: true
+  footprint_clearing_enabled: true
+
+  observation_sources: laser_scan_sensor # sonar0…
+  laser_scan_sensor: {data_type: LaserScan, topic: /lidar/scan, marking: true, clearing: true, expected_update_rate: 0, min_obstacle_height: 0.15, max_obstacle_height: 0.3}
+# 其余 sonar* 行保持注释即可
+
+track_unknown_space: false
+
+inflation_layer:
+  enabled:              true
+  cost_scaling_factor:  2.0
+  inflation_radius:     0.15
+
+static_layer:
+  enabled:              true
+  map_topic:            "/map"
+
+
+
+# 加到costmap_common_params.yaml的任意位置（确保缩进正确）
+recovery_behaviors:
+  - name: 'clear_costmap_recovery' # 第一步：清理代价地图（优先清虚假障碍）
+    type: 'clear_costmap_recovery/ClearCostmapRecovery'
+    params:
+      reset_distance: 0.5 # 清理小车周围0.5米的所有障碍层/膨胀层
+      layer_names: ['obstacle_layer', 'inflation_layer'] # 清理范围（必须包含这两层）
+      frequency: 10.0 # 清理频率（10次/秒，持续清理）
+  - name: 'rotate_recovery' # 第二步：持续转圈（直到找到路径）
+    type: 'rotate_recovery/RotateRecovery'
+    params:
+      sim_time: 3.0 # 单次转圈时间从2秒→5秒（转得更久，扫更多环境特征）
+      angular_speed: 0.6 # 转圈速度放慢（0.6弧度/秒），避免转太快甩动
+      tolerance: 0.05 # 转圈精度放宽（不用停得太准，优先持续转）
+      continuous: true  # 新增：开启持续转圈（部分版本支持，若报错则删掉）

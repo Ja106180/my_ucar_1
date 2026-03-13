@@ -1,0 +1,14 @@
+<launch>
+<include file="$(find ucar_controller)/launch/base_driver.launch"/>  
+<include file="$(find ucar_controller)/launch/tf_server.launch"/> 
+<include file="$(find fdilink_ahrs)/launch/ahrs_driver.launch"/>
+<!--include file="$(find robot_pose_ekf)/launch/robot_pose_ekf.launch"/--> 
+
+<node pkg="imu_merge" type="imu_merge_node" name="imu_merge_node">
+</node>
+  
+<node pkg="show_trajectory" type="by_path" name="by_path">
+  <!--param name="path1" value="odom_combined"/-->
+</node>
+</launch>
+

@@ -1,0 +1,9 @@
+<launch>
+  <node pkg="fdilink_ahrs" name="ahrs_driver" type="ahrs_driver" output="screen" >
+    <param name="debug"  value="false"/>
+    <!-- <param name="port"  value="/dev/ttyUSB0"/> -->
+    <param name="port"  value="/dev/ttyTHS1"/>
+    <param name="imu_topic"  value="/imu"/>
+    <param name="imu_frame"  value="imu"/>
+  </node>
+</launch> 

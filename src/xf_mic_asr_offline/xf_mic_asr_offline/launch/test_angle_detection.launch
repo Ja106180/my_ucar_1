@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<launch>
+    <!-- 方位检测测试启动文件 -->
+    <!-- 只启动必要的节点，不依赖wheeltec相关包 -->
+    
+    <!-- 加载配置参数 -->
+    <rosparam command="load" file="$(find xf_mic_asr_offline)/config/appid_params.yaml" />
+    
+    <!-- 启动语音控制节点（包含六麦克风矩阵和方位检测） -->
+    <node pkg="xf_mic_asr_offline" type="voice_control" name="xf_asr_offline_node" output="screen">
+        <param name="source_path" type="string" value="$(find xf_mic_asr_offline)"/>
+    </node>
+</launch>

@@ -1,0 +1,27 @@
+<launch>
+  <arg name="use_imu" default="false"/>
+
+  <include file="$(find ucar_controller)/launch/base_driver.launch"/>
+  <include file="$(find ydlidar)/launch/ydlidar.launch"/>
+
+  <node pkg="map_server" name="map_server" type="map_server"
+        args="$(find ucar_map)/maps/ucar_map.yaml" />
+
+  <arg name="initial_pose_x" default="-4.30133840228"/>
+  <arg name="initial_pose_y" default="1.85458123562"/>
+  <arg name="initial_pose_a" default="-0.0133"/>
+  <arg name="scan_topic" default="/lidar/scan"/>
+  <include file="$(find ucar_nav)/launch/amcl.launch.xml">
+    <arg name="initial_pose_x" value="$(arg initial_pose_x)"/>
+    <arg name="initial_pose_y" value="$(arg initial_pose_y)"/>
+    <arg name="initial_pose_a" value="$(arg initial_pose_a)"/>
+    <arg name="scan_topic" value="$(arg scan_topic)"/>
+  </include>
+
+  <include file="$(find ucar_nav)/launch/move_base_dwa.launch"/>
+
+  <node pkg="ucar_nav" type="auto_clear_costmap.py" name="auto_clear_costmap" output="screen">
+    <param name="abort_threshold" value="3"/>
+    <param name="cooldown" value="2.0"/>
+  </node>
+</launch>

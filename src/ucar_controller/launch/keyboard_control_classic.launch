@@ -1,0 +1,18 @@
+<launch>
+  <!-- 1. 启动 base_driver（底盘串口驱动） -->
+  <node pkg="ucar_controller"
+        type="base_driver"
+        name="base_driver"
+        output="screen">
+    <rosparam command="load" file="$(find ucar_controller)/config/driver_params.yaml" />
+  </node>
+
+  <!-- 2. 启动 teleop_twist_keyboard（官方键盘遥控） -->
+  <node pkg="teleop_twist_keyboard"
+        type="teleop_twist_keyboard.py"
+        name="teleop_twist_keyboard"
+        output="screen">
+    <!-- 确保发布到 base_driver 正在监听的 /cmd_vel -->
+    <remap from="cmd_vel" to="/cmd_vel" />
+  </node>
+</launch>

@@ -1,0 +1,10 @@
+<launch>
+  <node pkg="ucar_controller" name="base_driver" type="base_driver" output="screen" >
+    <rosparam command="load" file="$(find ucar_controller)/config/driver_params.yaml" />
+  </node>
+  <node pkg="joy" name="joy_node" type="joy_node"/>
+  <!--node pkg="tf" type="static_transform_publisher" name="map_to_odom"
+    args="0.0  0.0 0.0  0.0 0.0  0.0 /map /odom 40" /-->
+  <!--node pkg="tf" type="static_transform_publisher" name="map_to_odom_combined"
+    args="0.0  0.0 0.0  0.0 0.0  0.0 /map /odom_combined 40" /-->
+</launch> 

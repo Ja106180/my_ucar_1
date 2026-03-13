@@ -1,0 +1,22 @@
+<launch>
+  <!-- base driver (提供里程计数据) -->
+  <include file="$(find ucar_controller)/launch/base_driver.launch">
+  </include>
+  
+  <!-- lidar driver -->
+  <include file="$(find ydlidar)/launch/ydlidar.launch"/>
+  
+  <!-- cartographer launch (已启用里程计融合) -->
+  <include file="$(find ucar_map)/launch/cartographer_start.launch"/>
+  
+  <!-- 地图自动保存节点（Ctrl+C时自动保存） -->
+  <node pkg="ucar_map" type="map_saver_node.py" name="map_auto_saver" output="screen">
+    <param name="map_dir" value="$(find ucar_map)/maps" />
+    <param name="map_name" value="auto_saved_map" />
+  </node>
+  
+  <!-- 键盘控制（官方 teleop_twist_keyboard） -->
+  <node pkg="teleop_twist_keyboard" type="teleop_twist_keyboard.py" name="teleop_keyboard" output="screen">
+    <remap from="cmd_vel" to="/cmd_vel"/>
+  </node>
+</launch>

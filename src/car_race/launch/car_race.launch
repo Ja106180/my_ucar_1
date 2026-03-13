@@ -1,0 +1,6 @@
+<launch>
+  <!--include file="$(find ucar_nav)/launch/ucar_nav.launch"/-->
+  <node pkg="car_race" name="approach_server" type="approach_server" output="screen" >
+  </node>
+</launch> 
+

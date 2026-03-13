@@ -1,0 +1,14 @@
+<launch>
+  <!-- 启动现有导航栈 -->
+  <include file="$(find ucar_nav)/launch/ucar_nav.launch"/>
+
+  <!-- waypoint 自动导航 -->
+  <node pkg="ucar_waypoint_nav"
+        type="waypoint_navigator.py"
+        name="waypoint_navigator"
+        output="screen">
+    <param name="frame_id" value="map"/>
+    <param name="wait_after_goal" value="1.0"/>
+    <param name="retry_delay" value="1.0"/>
+  </node>
+</launch>

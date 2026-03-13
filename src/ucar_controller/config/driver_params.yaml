@@ -1,0 +1,22 @@
+port: /dev/ttyUSB1   # 已确认是底盘串口
+baud: 115200
+# rate: 20
+base_frame: base_link
+odom_frame: odom
+joy_topic:  /joy
+odom_topic: /odom
+base_shape_a: 0.1125
+base_shape_b: 0.1055
+wheel_radius: 0.0495
+encode_resolution: 270
+vel_topic: /cmd_vel
+
+# provide_odom_tf: true
+
+serial_timeout: 50
+# duration:  0.01
+# period:  50.0
+linear_speed_max:  0.2
+angular_speed_max: 1.0
+Mileage_file_name:  car_Mileage_info.txt
+debug_log:  false
