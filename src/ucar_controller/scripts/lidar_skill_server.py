@@ -63,8 +63,10 @@ class LidarSkillServer(object):
     # ------------------------------------------------------------------
     # Core processing: extract min distance for a sector
     # ------------------------------------------------------------------
-    def _get_sector_min_distance(self, scan, center_deg, half_width_deg):
-        """Return (min_distance, count) for a sector defined by center +/- half_width."""
+    def _get_sector_min_distance(self, scan, center_deg, half_width_deg, threshold_m=0.30, min_points_required=5):
+        """Return (min_distance, count) for a sector defined by center +/- half_width.
+        Filters out ghost points by requiring at least `min_points_required` points within the given `threshold_m` distance.
+        """
         angle_min = scan.angle_min
         angle_inc = scan.angle_increment
         num_ranges = len(scan.ranges)
@@ -74,43 +76,50 @@ class LidarSkillServer(object):
         lo = center_rad - half_rad
         hi = center_rad + half_rad
 
-        min_dist = float("inf")
-        valid_count = 0
+        min_dist = [float("inf")]
+        valid_count = [0]
+        points_in_threshold = []  # Keep track of points within the alert zone
 
         for i in range(num_ranges):
             angle = angle_min + i * angle_inc
             # Normalise angle to [-pi, pi]
             angle = math.atan2(math.sin(angle), math.cos(angle))
 
-            if lo <= angle <= hi:
-                r = scan.ranges[i]
+            # Helper function to process a valid range
+            def _process_range(r):
                 if scan.range_min <= r <= scan.range_max:
-                    valid_count += 1
-                    if r < min_dist:
-                        min_dist = r
+                    valid_count[0] += 1
+                    if r <= threshold_m:
+                       points_in_threshold.append(r)
+                    elif r < min_dist[0]:
+                       # Only update global min for points outside threshold if we don't have enough threshold points yet.
+                       # If we have a massive room, min_dist will be the closest wall.
+                       min_dist[0] = r
+
+            if lo <= angle <= hi:
+                _process_range(scan.ranges[i])
 
             # Handle wrap-around for the "back" sector (-180 to +180 boundary)
             if lo < -math.pi:
                 wrapped_lo = lo + 2 * math.pi
                 if wrapped_lo <= angle or angle <= hi:
-                    r = scan.ranges[i]
-                    if scan.range_min <= r <= scan.range_max:
-                        valid_count += 1
-                        if r < min_dist:
-                            min_dist = r
+                    _process_range(scan.ranges[i])
             if hi > math.pi:
                 wrapped_hi = hi - 2 * math.pi
                 if angle <= wrapped_hi or angle >= lo:
-                    r = scan.ranges[i]
-                    if scan.range_min <= r <= scan.range_max:
-                        valid_count += 1
-                        if r < min_dist:
-                            min_dist = r
+                    _process_range(scan.ranges[i])
 
-        if min_dist == float("inf"):
-            min_dist = -1.0  # No valid data
+        # Apply noise filtering logic
+        if len(points_in_threshold) > min_points_required:
+            # We found enough points inside the danger zone! The true danger is the closest of them.
+            min_dist[0] = min(points_in_threshold)
+        else:
+            # Ghost points! Ignore the few points inside the threshold. 
+            # min_dist remains whatever the closest VALID point outside the threshold was.
+            if min_dist[0] == float("inf"):
+                 min_dist[0] = -1.0  # No valid data at all (or everything was filtered out as noise)
 
-        return min_dist, valid_count
+        return min_dist[0], valid_count[0]
 
     def _check_scan_available(self):
         """Return True if scan data is available and fresh."""
@@ -135,7 +144,7 @@ class LidarSkillServer(object):
 
         center, half_w = self.SECTORS[direction]
         min_dist, count = self._get_sector_min_distance(
-            self._latest_scan, center, half_w
+            self._latest_scan, center, half_w, threshold_m=self._default_threshold, min_points_required=5
         )
 
         has_obstacle = (0 < min_dist <= self._default_threshold)
@@ -177,7 +186,7 @@ class LidarSkillServer(object):
         sectors = {}
         for direction, (center, half_w) in self.SECTORS.items():
             min_dist, count = self._get_sector_min_distance(
-                self._latest_scan, center, half_w
+                self._latest_scan, center, half_w, threshold_m=self._default_threshold, min_points_required=5
             )
             sectors[direction] = {
                 "min_distance_m": round(min_dist, 3) if min_dist > 0 else None,
