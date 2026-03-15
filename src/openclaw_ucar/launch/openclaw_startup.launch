@@ -5,10 +5,10 @@
 
   <include file="$(find rosbridge_server)/launch/rosbridge_websocket.launch" />
 
-  <node pkg="ucar_controller" type="robot_beacon.py" name="openclaw_beacon" output="screen" />
+  <node pkg="openclaw_ucar" type="robot_beacon.py" name="openclaw_beacon" output="screen" />
 
   <!-- LiDAR skill server: obstacle detection + environment scanning -->
-  <node pkg="ucar_controller" type="lidar_skill_server.py" name="lidar_skill_server" output="screen">
+  <node pkg="openclaw_ucar" type="lidar_skill_server.py" name="lidar_skill_server" output="screen">
     <param name="~scan_topic" value="/lidar/scan" />
     <param name="~obstacle_threshold" value="0.30" />
   </node>
