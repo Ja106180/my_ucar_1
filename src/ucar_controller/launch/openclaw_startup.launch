@@ -1,9 +1,0 @@
-<launch>
-  <include file="$(find ucar_controller)/launch/base_driver.launch" />
-
-  <include file="$(find ydlidar)/launch/ydlidar.launch" />
-
-  <include file="$(find rosbridge_server)/launch/rosbridge_websocket.launch" />
-
-  <node pkg="ucar_controller" type="robot_beacon.py" name="openclaw_beacon" output="screen" />
-</launch>
