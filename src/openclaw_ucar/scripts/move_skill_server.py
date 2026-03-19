@@ -57,6 +57,13 @@ class MoveSkillServer(object):
         rospy.Service("~move_backward", Trigger, self._move_backward)
         rospy.Service("~turn_left",     Trigger, self._turn_left)
         rospy.Service("~turn_right",    Trigger, self._turn_right)
+        rospy.Service("~strafe_left",   Trigger, self._strafe_left)
+        rospy.Service("~strafe_right",  Trigger, self._strafe_right)
+        # Diagonal movements (mecanum exclusive)
+        rospy.Service("~move_forward_left",   Trigger, self._move_forward_left)
+        rospy.Service("~move_forward_right",  Trigger, self._move_forward_right)
+        rospy.Service("~move_backward_left",  Trigger, self._move_backward_left)
+        rospy.Service("~move_backward_right", Trigger, self._move_backward_right)
         rospy.Service("~stop",          Trigger, self._stop)
 
         rospy.loginfo(
@@ -116,6 +123,40 @@ class MoveSkillServer(object):
     def _turn_right(self, req):
         ok, msg = self._call_time_move(angular_z=-self._angular_speed)
         return self._make_response("turn_right", ok, msg)
+
+    def _strafe_left(self, req):
+        """Mecanum wheel exclusive: slide sideways to the left (linear.y positive)."""
+        ok, msg = self._call_time_move(linear_y=self._linear_speed)
+        return self._make_response("strafe_left", ok, msg)
+
+    def _strafe_right(self, req):
+        """Mecanum wheel exclusive: slide sideways to the right (linear.y negative)."""
+        ok, msg = self._call_time_move(linear_y=-self._linear_speed)
+        return self._make_response("strafe_right", ok, msg)
+
+    def _move_forward_left(self, req):
+        """Mecanum: diagonal forward-left (linear.x + linear.y both positive)."""
+        spd = self._linear_speed * 0.7  # scale so diagonal speed feels natural
+        ok, msg = self._call_time_move(linear_x=spd, linear_y=spd)
+        return self._make_response("move_forward_left", ok, msg)
+
+    def _move_forward_right(self, req):
+        """Mecanum: diagonal forward-right (linear.x positive, linear.y negative)."""
+        spd = self._linear_speed * 0.7
+        ok, msg = self._call_time_move(linear_x=spd, linear_y=-spd)
+        return self._make_response("move_forward_right", ok, msg)
+
+    def _move_backward_left(self, req):
+        """Mecanum: diagonal backward-left (linear.x negative, linear.y positive)."""
+        spd = self._linear_speed * 0.7
+        ok, msg = self._call_time_move(linear_x=-spd, linear_y=spd)
+        return self._make_response("move_backward_left", ok, msg)
+
+    def _move_backward_right(self, req):
+        """Mecanum: diagonal backward-right (linear.x and linear.y both negative)."""
+        spd = self._linear_speed * 0.7
+        ok, msg = self._call_time_move(linear_x=-spd, linear_y=-spd)
+        return self._make_response("move_backward_right", ok, msg)
 
     def _stop(self, req):
         """Immediately publish zero velocity — bypasses time_move."""
