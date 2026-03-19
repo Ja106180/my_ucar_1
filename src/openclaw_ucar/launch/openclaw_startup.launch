@@ -12,4 +12,11 @@
     <param name="~scan_topic" value="/lidar/scan" />
     <param name="~obstacle_threshold" value="0.30" />
   </node>
+
+  <!-- Move skill server: timed movement via /time_move (runs entirely on robot side) -->
+  <node pkg="openclaw_ucar" type="move_skill_server.py" name="move_skill_server" output="screen">
+    <param name="~linear_speed"  value="0.25" />   <!-- m/s -->
+    <param name="~angular_speed" value="0.5"  />   <!-- rad/s -->
+    <param name="~move_duration" value="1.0"  />   <!-- default seconds per move command -->
+  </node>
 </launch>
