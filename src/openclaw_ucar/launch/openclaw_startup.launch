@@ -10,7 +10,7 @@
   <!-- LiDAR skill server: obstacle detection + environment scanning -->
   <node pkg="openclaw_ucar" type="lidar_skill_server.py" name="lidar_skill_server" output="screen">
     <param name="~scan_topic" value="/lidar/scan" />
-    <param name="~obstacle_threshold" value="0.30" />
+    <param name="~obstacle_threshold" value="0.45" />
     <param name="~min_noise_points" value="2" />   <!-- YDLIDAR G4 min range=8cm; near walls produce few valid close-range points -->
   </node>
 
@@ -24,7 +24,7 @@
   <!-- Safe Move server: movement with real-time obstacle avoidance -->
   <node pkg="openclaw_ucar" type="safe_move_server.py" name="safe_move_server" output="screen">
     <param name="~scan_topic"         value="/lidar/scan" />
-    <param name="~obstacle_threshold" value="0.30" />
+    <param name="~obstacle_threshold" value="0.45" />
     <param name="~linear_speed"       value="0.25" />
     <param name="~max_duration"       value="10.0" />
     <param name="~check_rate"         value="10.0" />
