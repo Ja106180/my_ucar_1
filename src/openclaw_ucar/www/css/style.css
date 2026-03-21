@@ -38,6 +38,44 @@ body, html {
     flex-direction: column;
     gap: 20px;
     z-index: 100;
+    overflow-y: auto; /* Enable scroll if content is too long */
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent-color) rgba(0,0,0,0.1);
+}
+
+.sidebar::-webkit-scrollbar {
+    width: 6px;
+}
+.sidebar::-webkit-scrollbar-thumb {
+    background-color: var(--accent-color);
+    border-radius: 10px;
+}
+
+/* Speed Inputs */
+.item-inline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.item-inline label {
+    width: auto;
+    margin-bottom: 0;
+}
+
+input[type="number"] {
+    width: 80px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border-color);
+    color: var(--accent-color);
+    padding: 5px;
+    border-radius: 4px;
+    font-weight: bold;
+    text-align: center;
+}
+input[type="number"]:focus {
+    border-color: var(--accent-color);
+    outline: none;
 }
 
 .logo h1 {
