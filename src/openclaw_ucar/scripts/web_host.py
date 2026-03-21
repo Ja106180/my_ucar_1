@@ -36,12 +36,12 @@ def main():
     os.chdir(www_dir)
     
     # Allow port reuse to avoid "address already in use" errors on restart
-    socketserver.TCPServer.allow_reuse_address = True
-    
     try:
         if sys.version_info[0] < 3:
+            SocketServer.TCPServer.allow_reuse_address = True
             httpd = SocketServer.TCPServer(("", port), Handler)
         else:
+            socketserver.TCPServer.allow_reuse_address = True
             httpd = socketserver.TCPServer(("", port), Handler)
             
         rospy.loginfo("Web Dashboard hosted at http://<robot_ip>:%d", port)
