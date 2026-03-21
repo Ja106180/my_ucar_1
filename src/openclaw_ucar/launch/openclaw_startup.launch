@@ -1,3 +1,8 @@
+<launch>
+  <!-- 0. Essential Drivers -->
+  <include file="$(find ucar_controller)/launch/base_driver.launch" />
+  <include file="$(find ydlidar)/launch/ydlidar.launch" />
+
   <!-- Arguments for one-click toggles -->
   <arg name="web_ui"     default="true" />
   <arg name="mapping"    default="false" />
