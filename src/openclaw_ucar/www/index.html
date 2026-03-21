@@ -62,6 +62,18 @@
                     <button id="btn-nav-goal" class="btn btn-primary">2D 导航目标</button>
                 </div>
             </div>
+
+            <div class="panel speed-panel">
+                <h3>速度倍率限制</h3>
+                <div class="control-group">
+                    <label>线速度 (前进/平移): <span id="val-linear">0.20</span> m/s</label>
+                    <input type="range" id="slider-linear" min="0.05" max="0.4" step="0.01" value="0.2">
+                </div>
+                <div class="control-group">
+                    <label>角速度 (旋转): <span id="val-angular">1.00</span> rad/s</label>
+                    <input type="range" id="slider-angular" min="0.1" max="1.5" step="0.05" value="1.0">
+                </div>
+            </div>
         </aside>
 
         <!-- 主区域：地图与导航 -->

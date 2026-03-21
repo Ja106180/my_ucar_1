@@ -108,10 +108,28 @@ window.onload = function () {
         });
     } catch(e) { console.error("NavGoal init failed:", e); }
 
-    // 5. Dual Joystick
+    // 5. Dual Joystick & Speed Control
     const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
     let moveVel = { x: 0, y: 0, r: 0 };
     let activeJoysticks = 0;
+    let maxLinear = 0.2;
+    let maxAngular = 1.0;
+
+    const sliderLinear = document.getElementById('slider-linear');
+    const sliderAngular = document.getElementById('slider-angular');
+    
+    if (sliderLinear) {
+        sliderLinear.oninput = () => {
+            maxLinear = parseFloat(sliderLinear.value);
+            safeSetText('val-linear', maxLinear.toFixed(2));
+        };
+    }
+    if (sliderAngular) {
+        sliderAngular.oninput = () => {
+            maxAngular = parseFloat(sliderAngular.value);
+            safeSetText('val-angular', maxAngular.toFixed(2));
+        };
+    }
 
     const leftZone = document.getElementById('joystick-left');
     if (leftZone) {
@@ -120,8 +138,8 @@ window.onload = function () {
         });
         managerLeft.on('move', (evt, data) => {
             const dist = Math.min(data.distance / 75, 1.0);
-            moveVel.x = Math.cos(data.angle.radian) * dist * 0.45;
-            moveVel.y = Math.sin(data.angle.radian) * dist * 0.45;
+            moveVel.x = Math.cos(data.angle.radian) * dist * maxLinear;
+            moveVel.y = Math.sin(data.angle.radian) * dist * maxLinear;
         });
         managerLeft.on('start', () => activeJoysticks++);
         managerLeft.on('end', () => { activeJoysticks--; if (activeJoysticks === 0) { moveVel.x = 0; moveVel.y = 0; } });
@@ -134,7 +152,7 @@ window.onload = function () {
         });
         managerRight.on('move', (evt, data) => {
             const dist = Math.min(data.distance / 75, 1.0);
-            moveVel.r = -Math.cos(data.angle.radian) * dist * 1.0; 
+            moveVel.r = -Math.cos(data.angle.radian) * dist * maxAngular; 
         });
         managerRight.on('start', () => activeJoysticks++);
         managerRight.on('end', () => { activeJoysticks--; if (activeJoysticks === 0) moveVel.r = 0; });

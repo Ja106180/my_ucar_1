@@ -240,3 +240,15 @@ body, html {
     padding: 8px;
     font-size: 0.8rem;
 }
+
+/* Speed Sliders */
+.speed-panel input[type="range"] {
+    width: 100%;
+    margin-top: 5px;
+    accent-color: var(--accent-color);
+}
+
+.speed-panel label span {
+    color: var(--accent-color);
+    font-weight: bold;
+}
