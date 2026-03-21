@@ -38,57 +38,51 @@ body, html {
     flex-direction: column;
     gap: 20px;
     z-index: 100;
-    overflow-y: auto; /* Enable scroll if content is too long */
+    overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--accent-color) rgba(0,0,0,0.1);
 }
 
-.sidebar::-webkit-scrollbar {
-    width: 6px;
-}
-.sidebar::-webkit-scrollbar-thumb {
-    background-color: var(--accent-color);
-    border-radius: 10px;
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-thumb { background-color: var(--accent-color); border-radius: 10px; }
+
+/* Speed Row Integration */
+.speed-row {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    margin-top: 5px;
 }
 
-/* Speed Inputs */
 .item-inline {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 5px;
+    flex: 1;
 }
 
 .item-inline label {
-    width: auto;
+    white-space: nowrap;
+    font-size: 0.8rem;
     margin-bottom: 0;
+    opacity: 0.8;
 }
 
 input[type="number"] {
-    width: 80px;
+    width: 65px;
     background: rgba(0,0,0,0.3);
     border: 1px solid var(--border-color);
     color: var(--accent-color);
-    padding: 5px;
+    padding: 4px 6px;
     border-radius: 4px;
     font-weight: bold;
     text-align: center;
+    font-size: 0.85rem;
 }
-input[type="number"]:focus {
-    border-color: var(--accent-color);
-    outline: none;
-}
+input[type="number"]:focus { border-color: var(--accent-color); outline: none; }
 
-.logo h1 {
-    font-size: 1.5rem;
-    color: #fff;
-    letter-spacing: 1px;
-}
-
-.logo span {
-    color: var(--accent-color);
-    margin-left: 5px;
-    font-weight: 300;
-}
+.logo h1 { font-size: 1.5rem; color: #fff; letter-spacing: 1px; }
+.logo span { color: var(--accent-color); margin-left: 5px; font-weight: 300; }
 
 .panel {
     background: rgba(255, 255, 255, 0.03);
@@ -118,7 +112,6 @@ input[type="number"]:focus {
     border-radius: 4px;
     font-size: 0.8rem;
 }
-
 .status-badge.online { background: #238636; color: white; }
 .status-badge.offline { background: var(--danger-color); color: white; }
 
@@ -130,17 +123,8 @@ input[type="number"]:focus {
     border-radius: 8px;
     overflow: hidden;
 }
-
-#video-feed {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-/* Mirror active class */
-.mirror {
-    transform: scaleX(-1);
-}
+#video-feed { width: 100%; height: 100%; object-fit: cover; }
+.mirror { transform: scaleX(-1); }
 
 /* Joystick Overlay */
 .joystick-overlay {
@@ -149,29 +133,27 @@ input[type="number"]:focus {
     left: 20px;
     right: 20px;
     height: 200px;
-    pointer-events: none; /* Let clicks pass through to map if not on joystick */
+    pointer-events: none;
     display: flex;
     justify-content: space-between;
     z-index: 1000;
 }
 
 .joystick-container {
-    width: 150px;
-    height: 200px;
+    width: 160px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    pointer-events: auto; /* Enable clicks for joysticks */
+    pointer-events: auto;
 }
 
 #joystick-left, #joystick-right {
     width: 160px;
     height: 160px;
-    background: rgba(0, 255, 204, 0.05); /* Subtle tint */
+    background: rgba(0, 255, 204, 0.05);
     backdrop-filter: blur(8px);
     border: 2px solid rgba(0, 255, 204, 0.2);
     border-radius: 50%;
-    box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
 }
 
 .joystick-container .label {
@@ -179,8 +161,7 @@ input[type="number"]:focus {
     font-size: 0.8rem;
     font-weight: bold;
     color: var(--accent-color);
-    text-shadow: 0 0 10px rgba(0,0,0,1);
-    background: rgba(0,0,0,0.4);
+    background: rgba(0,0,0,0.5);
     padding: 2px 10px;
     border-radius: 10px;
 }
@@ -195,6 +176,8 @@ input[type="number"]:focus {
 #map-canvas {
     width: 100%;
     height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
 }
 
 .map-overlay {
@@ -207,37 +190,28 @@ input[type="number"]:focus {
     gap: 15px;
 }
 
-.map-tools {
-    display: flex;
-    gap: 10px;
-}
+.map-tools { display: flex; gap: 10px; }
 
 .btn {
     padding: 10px 18px;
     border-radius: 8px;
-    border: none;
+    border: 1px solid var(--border-color);
     background: #21262d;
     color: #fff;
     cursor: pointer;
     font-size: 0.85rem;
     transition: 0.2s;
-    border: 1px solid var(--border-color);
 }
-
 .btn:hover { background: #30363d; }
 .btn-danger { background: var(--danger-color); }
-.btn-danger:hover { filter: brightness(1.2); }
+.btn-primary { background: var(--accent-color); color: #0d1117; font-weight: bold; }
 
-.nav-hint {
-    background: rgba(0, 0, 0, 0.5);
-    padding: 5px 12px;
-    border-radius: 20px;
+.map-mgmt-panel .btn, .tool-panel .btn {
+    flex: 1;
+    padding: 8px;
     font-size: 0.8rem;
-    border: 1px solid var(--accent-color);
-    color: var(--accent-color);
 }
 
-/* New Control Groups */
 .control-group {
     display: flex;
     flex-wrap: wrap;
@@ -245,11 +219,7 @@ input[type="number"]:focus {
     margin-top: 10px;
 }
 
-.control-group label {
-    width: 100%;
-    font-size: 0.8rem;
-    opacity: 0.7;
-}
+.control-group label { width: 100%; font-size: 0.8rem; opacity: 0.7; }
 
 #select-maps {
     flex: 1;
@@ -259,34 +229,4 @@ input[type="number"]:focus {
     padding: 5px;
     border-radius: 4px;
     font-size: 0.85rem;
-}
-
-.btn-primary {
-    background: var(--accent-color);
-    color: #0d1117;
-    font-weight: bold;
-    border: none;
-}
-
-.btn-primary:hover {
-    background: #00cca3;
-    box-shadow: 0 0 10px var(--accent-color);
-}
-
-.map-mgmt-panel .btn, .tool-panel .btn {
-    flex: 1;
-    padding: 8px;
-    font-size: 0.8rem;
-}
-
-/* Speed Sliders */
-.speed-panel input[type="range"] {
-    width: 100%;
-    margin-top: 5px;
-    accent-color: var(--accent-color);
-}
-
-.speed-panel label span {
-    color: var(--accent-color);
-    font-weight: bold;
 }

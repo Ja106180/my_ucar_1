@@ -1,104 +1,128 @@
 window.onload = function () {
-    console.log("RViz-style Dashboard initializing...");
+    console.log("RViz-style Dashboard (Extreme Robustness) initializing...");
+
+    // 0. Global Error Notification (Helpful for debugging on Tablet)
+    window.onerror = function(msg, url, line) {
+        // alert("脚本运行出错: " + msg + "\n行号: " + line);
+        console.error("JS Error:", msg, "at", line);
+        return false;
+    };
+
+    // Helper for safe element access
+    function safeUI(id, action) {
+        const el = document.getElementById(id);
+        if (el) action(el);
+    }
 
     // 1. ROS Connection
     const ros = new ROSLIB.Ros({ url: 'ws://' + window.location.hostname + ':9090' });
 
     ros.on('connection', () => {
         console.log('Connected to ROS.');
-        document.getElementById('conn-status').innerText = '在线';
-        document.getElementById('conn-status').className = 'status-badge online';
-        updateMapList();
+        safeUI('conn-status', el => { el.innerText = '在线'; el.className = 'status-badge online'; });
+        try { updateMapList(); } catch(e) { console.error(e); }
     });
 
     ros.on('error', (err) => {
-        document.getElementById('conn-status').innerText = '连接错误';
-        document.getElementById('conn-status').className = 'status-badge offline';
+        console.warn('ROS Connection Error:', err);
+        safeUI('conn-status', el => { el.innerText = '连接错误'; el.className = 'status-badge offline'; });
     });
 
     ros.on('close', () => {
-        document.getElementById('conn-status').innerText = '离线';
-        document.getElementById('conn-status').className = 'status-badge offline';
+        console.log('Connection closed.');
+        safeUI('conn-status', el => { el.innerText = '离线'; el.className = 'status-badge offline'; });
     });
 
-    // 2. Map Viewer
-    const mapCanvas = document.getElementById('map-canvas');
-    const viewer = new ROS2D.Viewer({
-        divID: 'map-canvas',
-        width: mapCanvas.offsetWidth,
-        height: mapCanvas.offsetHeight,
-        background: '#1a1a1a' // RViz-like dark grey
-    });
+    // 2. Map Viewer & Grid
+    let viewer = null;
+    try {
+        const mapCanvas = document.getElementById('map-canvas');
+        if (mapCanvas) {
+            viewer = new ROS2D.Viewer({
+                divID: 'map-canvas',
+                width: mapCanvas.offsetWidth,
+                height: mapCanvas.offsetHeight,
+                background: '#1a1a1a'
+            });
 
-    window.onresize = () => {
-        viewer.width = mapCanvas.offsetWidth;
-        viewer.height = mapCanvas.offsetHeight;
-    };
+            window.addEventListener('resize', () => {
+                viewer.width = mapCanvas.offsetWidth;
+                viewer.height = mapCanvas.offsetHeight;
+            });
 
-    // Advanced Grid Client with better visuals
-    const gridClient = new ROS2D.OccupancyGridClient({
-        ros: ros,
-        rootObject: viewer.scene,
-        continuous: true,
-        // Optional: palette logic can be added here if the library support it, 
-        // but default OccupancyGrid usually follows RViz (white/grey/black)
-    });
+            const gridClient = new ROS2D.OccupancyGridClient({
+                ros: ros,
+                rootObject: viewer.scene,
+                continuous: true
+            });
 
-    gridClient.on('change', () => {
-        viewer.scaleToDimensions(gridClient.currentGrid.width, gridClient.currentGrid.height);
-        viewer.shift(gridClient.currentGrid.pose.position.x, gridClient.currentGrid.pose.position.y);
-    });
+            gridClient.on('change', () => {
+                viewer.scaleToDimensions(gridClient.currentGrid.width, gridClient.currentGrid.height);
+                viewer.shift(gridClient.currentGrid.pose.position.x, gridClient.currentGrid.pose.position.y);
+            });
+        }
+    } catch(e) { console.error("Map Viewer Init Failed:", e); }
 
-    // 3. TF tracking & Robot Representation (The "RViz Car")
-    const tfClient = new ROSLIB.TFClient({
-        ros: ros,
-        fixedFrame: 'map',
-        angularThres: 0.01,
-        transThres: 0.01,
-        rate: 5.0
-    });
+    // 3. TF tracking & Robot Representation
+    try {
+        if (viewer && typeof ROSLIB.TFClient !== 'undefined') {
+            const tfClient = new ROSLIB.TFClient({
+                ros: ros,
+                fixedFrame: 'map',
+                angularThres: 0.01,
+                transThres: 0.01,
+                rate: 5.0
+            });
 
-    // Create a Robot Body (Rectangle)
-    const carWidth = 0.22;  // m
-    const carLength = 0.25; // m
-    const robotBody = new createjs.Shape();
-    robotBody.graphics.beginFill("rgba(0, 255, 204, 0.4)")
-                      .beginStroke("#00ffcc")
-                      .setStrokeStyle(0.02)
-                      .drawRect(-carLength/2, -carWidth/2, carLength, carWidth);
-    
-    // Add a heading arrow on top of the car
-    const robotHeading = new ROS2D.NavigationArrow({
-        size: 0.15,
-        strokeSize: 0.02,
-        fillColor: createjs.Graphics.getRGB(0, 255, 255, 1),
-        pulse: false
-    });
-    
-    const robotContainer = new createjs.Container();
-    robotContainer.addChild(robotBody);
-    robotContainer.addChild(robotHeading);
-    robotContainer.visible = false;
-    viewer.scene.addChild(robotContainer);
+            const carWidth = 0.22;  
+            const carLength = 0.25; 
+            const robotContainer = new createjs.Container();
+            
+            // Body
+            const robotBody = new createjs.Shape();
+            robotBody.graphics.beginFill("rgba(0, 255, 204, 0.4)")
+                              .beginStroke("#00ffcc")
+                              .setStrokeStyle(0.02)
+                              .drawRect(-carLength/2, -carWidth/2, carLength, carWidth);
+            
+            // Heading
+            const robotHeading = new ROS2D.NavigationArrow({
+                size: 0.15,
+                strokeSize: 0.02,
+                fillColor: createjs.Graphics.getRGB(0, 255, 255, 1),
+                pulse: false
+            });
+            
+            robotContainer.addChild(robotBody);
+            robotContainer.addChild(robotHeading);
+            robotContainer.visible = false;
+            viewer.scene.addChild(robotContainer);
 
-    tfClient.subscribe('base_link', (tf) => {
-        robotContainer.x = tf.translation.x;
-        robotContainer.y = -tf.translation.y;
-        robotContainer.rotation = viewer.scene.rosQuaternionToGlobalTheta(tf.rotation);
-        robotContainer.visible = true;
-        document.getElementById('robot-pose').innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`;
-    });
+            tfClient.subscribe('base_link', (tf) => {
+                robotContainer.x = tf.translation.x;
+                robotContainer.y = -tf.translation.y;
+                robotContainer.rotation = viewer.scene.rosQuaternionToGlobalTheta(tf.rotation);
+                robotContainer.visible = true;
+                safeUI('robot-pose', el => el.innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`);
+            });
+        }
+    } catch(e) { console.warn("Robot Viz Init Failed (likely missing TF or Map):", e); }
 
-    // 4. Interactive Tools (Toggle Logic)
-    let currentTool = 'none'; // 'pose', 'goal'
-    
-    const navGoalClient = new NAV2D.OccupancyGridClientNav({
-        ros: ros,
-        rootObject: viewer.scene,
-        viewer: viewer,
-        serverName: '/move_base',
-        withOrientation: true
-    });
+    // 4. Interactive Tools
+    let currentTool = 'none';
+    let navGoalClient = null;
+
+    try {
+        if (viewer && typeof NAV2D !== 'undefined') {
+            navGoalClient = new NAV2D.OccupancyGridClientNav({
+                ros: ros,
+                rootObject: viewer.scene,
+                viewer: viewer,
+                serverName: '/move_base',
+                withOrientation: true
+            });
+        }
+    } catch(e) { console.error("Nav2D tools failed:", e); }
 
     const initialPoseTopic = new ROSLIB.Topic({
         ros: ros,
@@ -106,28 +130,10 @@ window.onload = function () {
         messageType: 'geometry_msgs/PoseWithCovarianceStamped'
     });
 
-    function setTool(tool) {
-        // Toggle off if clicking the same button
-        if (currentTool === tool) tool = 'none';
-        currentTool = tool;
-
-        // Update UI visuals
-        document.getElementById('btn-pose-estimate').classList.toggle('btn-primary', tool === 'pose');
-        document.getElementById('btn-nav-goal').classList.toggle('btn-primary', tool === 'goal');
-
-        // Logic (For pose estimate, we handle it via a one-off map click listener)
-        if (tool === 'pose') {
-            console.log("Tool: Initial Pose Estimate active");
-            viewer.scene.addEventListener('stagemousedown', onPoseClick);
-        } else {
-            viewer.scene.removeEventListener('stagemousedown', onPoseClick);
-        }
-    }
-
     function onPoseClick(event) {
         const pos = viewer.scene.globalToRos(event.stageX, event.stageY);
         const poseMsg = new ROSLIB.Message({
-            header: { frame_id: 'map', stamp: { secs: 0, nsecs: 0 } },
+            header: { frame_id: 'map' },
             pose: {
                 pose: {
                     position: { x: pos.x, y: pos.y, z: 0 },
@@ -137,13 +143,24 @@ window.onload = function () {
             }
         });
         initialPoseTopic.publish(poseMsg);
-        console.log("Initial Pose Sent:", pos);
         alert("初始位姿已发送！");
-        setTool('none'); // Auto deactivate
+        setTool('none');
     }
 
-    document.getElementById('btn-pose-estimate').onclick = () => setTool('pose');
-    document.getElementById('btn-nav-goal').onclick = () => setTool('goal');
+    function setTool(tool) {
+        if (currentTool === tool) tool = 'none';
+        currentTool = tool;
+        safeUI('btn-pose-estimate', el => el.classList.toggle('btn-primary', tool === 'pose'));
+        safeUI('btn-nav-goal', el => el.classList.toggle('btn-primary', tool === 'goal'));
+        
+        if (viewer) {
+            if (tool === 'pose') viewer.scene.addEventListener('stagemousedown', onPoseClick);
+            else viewer.scene.removeEventListener('stagemousedown', onPoseClick);
+        }
+    }
+
+    safeUI('btn-pose-estimate', el => el.onclick = () => setTool('pose'));
+    safeUI('btn-nav-goal', el => el.onclick = () => setTool('goal'));
 
     // 5. Dual Joystick & Speed Control
     const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
@@ -153,30 +170,32 @@ window.onload = function () {
     const inputL = document.getElementById('input-linear');
     const inputA = document.getElementById('input-angular');
 
-    const managerL = nipplejs.create({
-        zone: document.getElementById('joystick-left'),
-        mode: 'static', position: { left: '50%', top: '50%' }, color: '#00ffcc'
-    });
-    managerL.on('move', (evt, data) => {
-        const dist = Math.min(data.distance / 75, 1.0);
-        const max = parseFloat(inputL.value) || 0.2;
-        moveVel.x = Math.cos(data.angle.radian) * dist * max;
-        moveVel.y = Math.sin(data.angle.radian) * dist * max;
-    });
-    managerL.on('start', () => activeJoysticks++);
-    managerL.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) { moveVel.x = 0; moveVel.y = 0; } });
+    try {
+        const leftZone = document.getElementById('joystick-left');
+        if (leftZone && typeof nipplejs !== 'undefined') {
+            const managerL = nipplejs.create({ zone: leftZone, mode: 'static', position: { left: '50%', top: '50%' }, color: '#00ffcc' });
+            managerL.on('move', (evt, data) => {
+                const dist = Math.min(data.distance / 75, 1.0);
+                const max = (inputL ? parseFloat(inputL.value) : 0.2) || 0.2;
+                moveVel.x = Math.cos(data.angle.radian) * dist * max;
+                moveVel.y = Math.sin(data.angle.radian) * dist * max;
+            });
+            managerL.on('start', () => activeJoysticks++);
+            managerL.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) { moveVel.x = 0; moveVel.y = 0; } });
+        }
 
-    const managerR = nipplejs.create({
-        zone: document.getElementById('joystick-right'),
-        mode: 'static', position: { left: '50%', top: '50%' }, color: '#ff3366'
-    });
-    managerR.on('move', (evt, data) => {
-        const dist = Math.min(data.distance / 75, 1.0);
-        const max = parseFloat(inputA.value) || 1.0;
-        moveVel.r = -Math.cos(data.angle.radian) * dist * max;
-    });
-    managerR.on('start', () => activeJoysticks++);
-    managerR.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) moveVel.r = 0; });
+        const rightZone = document.getElementById('joystick-right');
+        if (rightZone && typeof nipplejs !== 'undefined') {
+            const managerR = nipplejs.create({ zone: rightZone, mode: 'static', position: { left: '50%', top: '50%' }, color: '#ff3366' });
+            managerR.on('move', (evt, data) => {
+                const dist = Math.min(data.distance / 75, 1.0);
+                const max = (inputA ? parseFloat(inputA.value) : 1.0) || 1.0;
+                moveVel.r = -Math.cos(data.angle.radian) * dist * max;
+            });
+            managerR.on('start', () => activeJoysticks++);
+            managerR.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) moveVel.r = 0; });
+        }
+    } catch(e) { console.error("Joystick Init Failed:", e); }
 
     setInterval(() => {
         if (activeJoysticks > 0) {
@@ -189,44 +208,44 @@ window.onload = function () {
 
     // 6. Camera & Buttons
     const video = document.getElementById('video-feed');
-    video.src = 'http://' + window.location.hostname + ':8080/stream?topic=/usb_cam/image_raw';
+    if (video) video.src = 'http://' + window.location.hostname + ':8080/stream?topic=/usb_cam/image_raw';
 
-    document.getElementById('btn-mirror-video').onclick = () => video.classList.toggle('mirror');
-    document.getElementById('btn-clear-costmap').onclick = () => {
+    safeUI('btn-mirror-video', el => el.onclick = () => video && video.classList.toggle('mirror'));
+    safeUI('btn-clear-costmap', el => el.onclick = () => {
         new ROSLIB.Service({ ros: ros, name: '/move_base/clear_costmaps', serviceType: 'std_srvs/Empty' }).callService(new ROSLIB.ServiceRequest({}));
-    };
-    document.getElementById('btn-stop-nav').onclick = () => {
+    });
+    safeUI('btn-stop-nav', el => el.onclick = () => {
         cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } }));
         new ROSLIB.Topic({ ros: ros, name: '/move_base/cancel', messageType: 'actionlib_msgs/GoalID' }).publish(new ROSLIB.Message({}));
-        alert("导航已停止！");
-    };
+    });
 
     // 7. Map Services
     function updateMapList() {
-        const listSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/list_maps', serviceType: 'openclaw_ucar/ListMaps' });
-        listSrv.callService(new ROSLIB.ServiceRequest({}), (res) => {
-            if (res.success) {
-                const select = document.getElementById('select-maps');
-                select.innerHTML = '<option value="">-- 请选择 --</option>';
-                res.maps.forEach(m => {
-                    const opt = document.createElement('option');
-                    opt.value = m; opt.innerText = m;
-                    select.appendChild(opt);
-                });
-            }
-        });
+        try {
+            const listSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/list_maps', serviceType: 'openclaw_ucar/ListMaps' });
+            listSrv.callService(new ROSLIB.ServiceRequest({}), (res) => {
+                if (res.success) {
+                    safeUI('select-maps', select => {
+                        select.innerHTML = '<option value="">-- 请选择 --</option>';
+                        res.maps.forEach(m => {
+                            const opt = document.createElement('option');
+                            opt.value = m; opt.innerText = m;
+                            select.appendChild(opt);
+                        });
+                    });
+                }
+            });
+        } catch(e) { console.error("Map list update failed:", e); }
     }
 
-    let isMapping = false;
-    document.getElementById('btn-start-mapping').onclick = () => {
+    safeUI('btn-start-mapping', el => el.onclick = () => {
         new ROSLIB.Service({ ros: ros, name: '/map_manager/start_mapping', serviceType: 'std_srvs/Trigger' }).callService(new ROSLIB.ServiceRequest({}), (res) => {
             alert(res.message);
-            isMapping = res.success;
-            document.getElementById('btn-start-mapping').classList.toggle('btn-primary', isMapping);
+            if (res.success) el.classList.add('btn-primary');
         });
-    };
+    });
 
-    document.getElementById('btn-save-map').onclick = () => {
+    safeUI('btn-save-map', el => el.onclick = () => {
         const name = prompt("请输入地图名称：", "map_" + new Date().getHours() + new Date().getMinutes());
         if (name) {
             new ROSLIB.Service({ ros: ros, name: '/map_manager/save_map', serviceType: 'openclaw_ucar/SaveMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => {
@@ -234,16 +253,15 @@ window.onload = function () {
                 updateMapList();
             });
         }
-    };
+    });
 
-    document.getElementById('btn-load-map').onclick = () => {
+    safeUI('btn-load-map', el => el.onclick = () => {
         const name = document.getElementById('select-maps').value;
         if (name) {
             new ROSLIB.Service({ ros: ros, name: '/map_manager/load_map', serviceType: 'openclaw_ucar/LoadMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => {
                 alert(res.message);
-                isMapping = false;
-                document.getElementById('btn-start-mapping').classList.remove('btn-primary');
+                safeUI('btn-start-mapping', b => b.classList.remove('btn-primary'));
             });
         }
-    };
+    });
 };
