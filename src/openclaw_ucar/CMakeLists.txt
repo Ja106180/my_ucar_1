@@ -19,5 +19,7 @@ include_directories(
 catkin_install_python(PROGRAMS
   scripts/lidar_skill_server.py
   scripts/robot_beacon.py
+  scripts/move_skill_server.py
+  scripts/safe_move_server.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )

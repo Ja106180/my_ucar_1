@@ -20,4 +20,14 @@
     <param name="~angular_speed" value="0.5"  />   <!-- rad/s -->
     <param name="~move_duration" value="1.0"  />   <!-- default seconds per move command -->
   </node>
+
+  <!-- Safe Move server: movement with real-time obstacle avoidance -->
+  <node pkg="openclaw_ucar" type="safe_move_server.py" name="safe_move_server" output="screen">
+    <param name="~scan_topic"         value="/lidar/scan" />
+    <param name="~obstacle_threshold" value="0.30" />
+    <param name="~linear_speed"       value="0.25" />
+    <param name="~max_duration"       value="10.0" />
+    <param name="~check_rate"         value="10.0" />
+    <param name="~min_noise_points"   value="2" />
+  </node>
 </launch>
