@@ -39,6 +39,29 @@
                     <img id="video-feed" src="" alt="等待画面..." />
                 </div>
             </div>
+
+            <div class="panel map-mgmt-panel">
+                <h3>地图管理</h3>
+                <div class="control-group">
+                    <button id="btn-start-mapping" class="btn btn-primary">开始建图</button>
+                    <button id="btn-save-map" class="btn">保存当前地图</button>
+                </div>
+                <div class="control-group">
+                    <label>选择地图：</label>
+                    <select id="select-maps">
+                        <option value="">-- 请选择 --</option>
+                    </select>
+                    <button id="btn-load-map" class="btn">加载地图</button>
+                </div>
+            </div>
+
+            <div class="panel tool-panel">
+                <h3>交互工具</h3>
+                <div class="control-group">
+                    <button id="btn-pose-estimate" class="btn">2D 估计位姿</button>
+                    <button id="btn-nav-goal" class="btn btn-primary">2D 导航目标</button>
+                </div>
+            </div>
         </aside>
 
         <!-- 主区域：地图与导航 -->

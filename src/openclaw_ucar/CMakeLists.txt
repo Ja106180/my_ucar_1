@@ -8,9 +8,25 @@ find_package(catkin REQUIRED COMPONENTS
   sensor_msgs
   std_msgs
   std_srvs
+  message_generation
 )
 
-catkin_package()
+add_service_files(
+  FILES
+  ListMaps.srv
+  SaveMap.srv
+  LoadMap.srv
+)
+
+generate_messages(
+  DEPENDENCIES
+  std_msgs
+  geometry_msgs
+)
+
+catkin_package(
+  CATKIN_DEPENDS message_runtime
+)
 
 include_directories(
   ${catkin_INCLUDE_DIRS}
@@ -22,5 +38,6 @@ catkin_install_python(PROGRAMS
   scripts/move_skill_server.py
   scripts/safe_move_server.py
   scripts/web_host.py
+  scripts/map_manager.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )

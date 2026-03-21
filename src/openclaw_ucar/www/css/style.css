@@ -198,3 +198,45 @@ body, html {
     border: 1px solid var(--accent-color);
     color: var(--accent-color);
 }
+
+/* New Control Groups */
+.control-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.control-group label {
+    width: 100%;
+    font-size: 0.8rem;
+    opacity: 0.7;
+}
+
+#select-maps {
+    flex: 1;
+    background: #0d1117;
+    border: 1px solid var(--border-color);
+    color: #fff;
+    padding: 5px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+}
+
+.btn-primary {
+    background: var(--accent-color);
+    color: #0d1117;
+    font-weight: bold;
+    border: none;
+}
+
+.btn-primary:hover {
+    background: #00cca3;
+    box-shadow: 0 0 10px var(--accent-color);
+}
+
+.map-mgmt-panel .btn, .tool-panel .btn {
+    flex: 1;
+    padding: 8px;
+    font-size: 0.8rem;
+}

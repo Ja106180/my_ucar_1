@@ -24,6 +24,9 @@
     <param name="~linear_speed"       value="0.25" />
   </node>
 
+  <!-- 4. Map Management (Save/Load/List) -->
+  <node pkg="openclaw_ucar" type="map_manager.py" name="map_manager" output="screen" />
+
   <!-- 4. Web Dashboard Core -->
   <group if="$(arg web_ui)">
     <!-- Bridge for web-to-ROS communication -->
