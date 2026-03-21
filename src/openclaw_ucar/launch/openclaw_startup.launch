@@ -11,6 +11,7 @@
   <node pkg="openclaw_ucar" type="lidar_skill_server.py" name="lidar_skill_server" output="screen">
     <param name="~scan_topic" value="/lidar/scan" />
     <param name="~obstacle_threshold" value="0.30" />
+    <param name="~min_noise_points" value="2" />   <!-- YDLIDAR G4 min range=8cm; near walls produce few valid close-range points -->
   </node>
 
   <!-- Move skill server: timed movement via /time_move (runs entirely on robot side) -->

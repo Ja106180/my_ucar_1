@@ -44,7 +44,7 @@ class LidarSkillServer(object):
         self._default_threshold = rospy.get_param("~obstacle_threshold",   0.30)  # metres
         self._base_frame      = rospy.get_param("~base_frame",         "base_link")
         self._laser_frame     = rospy.get_param("~laser_frame",        "laser")
-        self._min_pts         = rospy.get_param("~min_noise_points",   5)
+        self._min_pts         = rospy.get_param("~min_noise_points",   2)   # lowered: LiDAR min range is 8cm so few points register close-up
 
         # TF tools
         self._projector   = lg.LaserProjection()
@@ -74,10 +74,14 @@ class LidarSkillServer(object):
     # ------------------------------------------------------------------
     def _scan_cb(self, scan_msg):
         try:
-            # Wait up to 0.5 s for the TF to be available at scan time
+            # Use rospy.Time(0) = "latest available transform"
+            # base_link->laser is STATIC, so this is always correct and avoids
+            # the startup race condition where the first laser frame arrives before
+            # the static_transform_publisher has populated the TF buffer.
+            tf_time = rospy.Time(0)
             self._tf_listener.waitForTransform(
                 self._base_frame, self._laser_frame,
-                scan_msg.header.stamp, rospy.Duration(0.5)
+                tf_time, rospy.Duration(1.0)
             )
 
             # Project laser scan to PointCloud2 (still in laser frame)
@@ -85,7 +89,7 @@ class LidarSkillServer(object):
 
             # Look up the static transform from laser → base_link
             (trans, rot) = self._tf_listener.lookupTransform(
-                self._base_frame, self._laser_frame, scan_msg.header.stamp
+                self._base_frame, self._laser_frame, tf_time
             )
 
             # Extract yaw from quaternion (we only care about 2D: x, y)
