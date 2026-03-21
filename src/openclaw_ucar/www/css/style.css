@@ -99,33 +99,48 @@ body, html {
     object-fit: cover;
 }
 
-/* Joystick Panel */
-.dual-joystick {
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
-    gap: 10px;
+/* Mirror active class */
+.mirror {
+    transform: scaleX(-1);
 }
 
-.joystick-wrapper {
+/* Joystick Overlay */
+.joystick-overlay {
+    position: absolute;
+    bottom: 40px;
+    left: 20px;
+    right: 20px;
+    height: 200px;
+    pointer-events: none; /* Let clicks pass through to map if not on joystick */
+    display: flex;
+    justify-content: space-between;
+    z-index: 1000;
+}
+
+.joystick-container {
+    width: 150px;
+    height: 200px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 5px;
+    pointer-events: auto; /* Enable clicks for joysticks */
 }
 
 #joystick-left, #joystick-right {
-    width: 120px;
-    height: 120px;
-    position: relative;
-    background: rgba(0, 0, 0, 0.2);
+    width: 150px;
+    height: 150px;
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(5px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.joystick-wrapper span {
-    font-size: 0.7rem;
-    opacity: 0.6;
+.joystick-container .label {
+    margin-top: 10px;
+    font-size: 0.75rem;
+    color: var(--accent-color);
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    opacity: 0.8;
 }
 
 /* Main Map */

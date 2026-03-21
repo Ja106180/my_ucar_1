@@ -58,8 +58,22 @@
         <!-- 主区域：地图与导航 -->
         <main class="main-map">
             <div id="map-canvas"></div>
+            
+            <!-- 摇杆层 (Overlay) -->
+            <div class="joystick-overlay">
+                <div class="joystick-container left">
+                    <div id="joystick-left"></div>
+                    <div class="label">平移 (前进/侧移)</div>
+                </div>
+                <div class="joystick-container right">
+                    <div id="joystick-right"></div>
+                    <div class="label">旋转 (转向)</div>
+                </div>
+            </div>
+
             <div class="map-overlay">
                 <div class="map-tools">
+                    <button id="btn-mirror-video" class="btn">镜像画面</button>
                     <button id="btn-clear-costmap" class="btn">清理代价地图</button>
                     <button id="btn-stop-nav" class="btn btn-danger">紧急停止</button>
                 </div>

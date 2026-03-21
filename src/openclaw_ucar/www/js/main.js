@@ -146,6 +146,10 @@ function initializeDashboard() {
     });
 
     // E. Buttons
+    document.getElementById('btn-mirror-video').onclick = () => {
+        videoFeed.classList.toggle('mirror');
+    };
+
     document.getElementById('btn-clear-costmap').onclick = () => {
         new ROSLIB.Service({ ros: ros, name: '/move_base/clear_costmaps', serviceType: 'std_srvs/Empty' }).callService(new ROSLIB.ServiceRequest({}));
     };
