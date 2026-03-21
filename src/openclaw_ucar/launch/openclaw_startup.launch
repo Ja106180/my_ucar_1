@@ -1,33 +1,47 @@
-<launch>
-  <include file="$(find ucar_controller)/launch/base_driver.launch" />
+  <!-- Arguments for one-click toggles -->
+  <arg name="web_ui"     default="true" />
+  <arg name="mapping"    default="false" />
+  <arg name="navigation" default="false" />
 
-  <include file="$(find ydlidar)/launch/ydlidar.launch" />
-
-  <include file="$(find rosbridge_server)/launch/rosbridge_websocket.launch" />
-
+  <!-- 1. Small Node: Identity beacon -->
   <node pkg="openclaw_ucar" type="robot_beacon.py" name="openclaw_beacon" output="screen" />
 
-  <!-- LiDAR skill server: obstacle detection + environment scanning -->
+  <!-- 2. LiDAR Skill Server -->
   <node pkg="openclaw_ucar" type="lidar_skill_server.py" name="lidar_skill_server" output="screen">
     <param name="~scan_topic" value="/lidar/scan" />
     <param name="~obstacle_threshold" value="0.45" />
-    <param name="~min_noise_points" value="2" />   <!-- YDLIDAR G4 min range=8cm; near walls produce few valid close-range points -->
+    <param name="~min_noise_points" value="2" />
   </node>
 
-  <!-- Move skill server: timed movement via /time_move (runs entirely on robot side) -->
-  <node pkg="openclaw_ucar" type="move_skill_server.py" name="move_skill_server" output="screen">
-    <param name="~linear_speed"  value="0.25" />   <!-- m/s -->
-    <param name="~angular_speed" value="0.5"  />   <!-- rad/s -->
-    <param name="~move_duration" value="1.0"  />   <!-- default seconds per move command -->
-  </node>
-
-  <!-- Safe Move server: movement with real-time obstacle avoidance -->
+  <!-- 3. Safe Move Server -->
   <node pkg="openclaw_ucar" type="safe_move_server.py" name="safe_move_server" output="screen">
-    <param name="~scan_topic"         value="/lidar/scan" />
     <param name="~obstacle_threshold" value="0.45" />
     <param name="~linear_speed"       value="0.25" />
-    <param name="~max_duration"       value="10.0" />
-    <param name="~check_rate"         value="10.0" />
-    <param name="~min_noise_points"   value="2" />
   </node>
+
+  <!-- 4. Web Dashboard Core -->
+  <group if="$(arg web_ui)">
+    <!-- Bridge for web-to-ROS communication -->
+    <include file="$(find rosbridge_server)/launch/rosbridge_websocket.launch" />
+    
+    <!-- Web server for hosting the files (Port 8000) -->
+    <node pkg="openclaw_ucar" type="web_host.py" name="web_dashboard_host" output="screen">
+      <param name="~port" value="8000" />
+    </node>
+    
+    <!-- Efficient TF republisher for web -->
+    <node pkg="tf2_web_republisher" type="tf2_web_republisher" name="tf2_web_republisher" />
+    
+    <!-- Video streaming server (Port 8080) -->
+    <node pkg="web_video_server" type="web_video_server" name="web_video_server">
+      <param name="port" value="8080" />
+    </node>
+  </group>
+
+  <!-- 5. Optional SLAM (Cartographer) -->
+  <include if="$(arg mapping)" file="$(find ucar_map)/launch/cartographer_start.launch" />
+
+  <!-- 6. Optional Navigation (move_base) -->
+  <include if="$(arg navigation)" file="$(find ucar_nav)/launch/move_base_dwa.launch" />
+
 </launch>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>OpenClaw UCAR 控制台</title>
+    <!-- 引入 ROS 相关库 (使用 CDN 可简化部署，也可后续下载到本地) -->
+    <script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/eventemitter2@6/lib/eventemitter2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/easeljs@1/lib/easeljs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ros2d@0/build/ros2d.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/nav2d@0/build/nav2d.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10/dist/nipplejs.min.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="dashboard">
+        <!-- 侧边栏：状态与控制 -->
+        <aside class="sidebar">
+            <div class="logo">
+                <h1>OpenClaw<span>UCAR</span></h1>
+            </div>
+            
+            <div class="panel status-panel">
+                <h3>系统状态</h3>
+                <div class="status-item">
+                    <span>连接状态:</span>
+                    <span id="conn-status" class="status-badge offline">离线</span>
+                </div>
+                <div class="status-item">
+                    <span>当前坐标:</span>
+                    <span id="robot-pose" class="val">未知</span>
+                </div>
+            </div>
+
+            <div class="panel camera-panel">
+                <h3>摄像头画面</h3>
+                <div class="video-container">
+                    <img id="video-feed" src="" alt="等待画面..." />
+                </div>
+            </div>
+
+            <div class="panel control-panel">
+                <h3>手动遥控</h3>
+                <div id="joystick-zone"></div>
+                <p class="tip">拖拽摇杆控制移动</p>
+            </div>
+        </aside>
+
+        <!-- 主区域：地图与导航 -->
+        <main class="main-map">
+            <div id="map-canvas"></div>
+            <div class="map-overlay">
+                <div class="map-tools">
+                    <button id="btn-clear-costmap" class="btn">清理代价地图</button>
+                    <button id="btn-stop-nav" class="btn btn-danger">紧急停止</button>
+                </div>
+                <div class="nav-hint">在地图上点选目标点进行导航</div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/main.js"></script>
+</body>
+</html>
