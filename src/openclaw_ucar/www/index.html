@@ -3,105 +3,251 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>OpenClaw UCAR 控制台</title>
-    <!-- 引入 ROS 相关库 (使用 CDN 可简化部署，也可后续下载到本地) -->
+    <title>OpenClaw UCAR - Web Console</title>
+    <link rel="stylesheet" href="css/style.css">
     <script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/eventemitter2@6/lib/eventemitter2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/easeljs@1/lib/easeljs.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/ros2d@0/build/ros2d.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/nav2d@0/build/nav2d.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10/dist/nipplejs.min.js"></script>
-    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div class="dashboard">
-        <!-- 侧边栏：状态与控制 -->
-        <aside class="sidebar">
-            <div class="logo">
-                <h1>OpenClaw<span>UCAR</span></h1>
-            </div>
-            
-            <div class="panel status-panel">
-                <h3>系统状态</h3>
-                <div class="status-item">
-                    <span>连接状态:</span>
-                    <span id="conn-status" class="status-badge offline">离线</span>
-                </div>
-                <div class="status-item">
-                    <span>当前坐标:</span>
-                    <span id="robot-pose" class="val">未知</span>
-                </div>
-            </div>
+    <div class="app-container">
+        <!-- E-Stop 浮动指示 -->
+        <div id="estop-active-msg" style="display: none; position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 99999; background: #dc3545; color: white; padding: 8px 24px; border-radius: 8px; font-weight: 800; font-size: 14px; animation: blink 1s infinite; box-shadow: 0 4px 12px rgba(220,53,69,0.5);">
+            ⚠️ 系统已急停 HALTED
+        </div>
 
-            <div class="panel camera-panel">
-                <h3>摄像头画面</h3>
-                <div class="video-container">
-                    <img id="video-feed" src="" alt="等待画面..." />
-                </div>
-            </div>
+        <style>
+            @keyframes blink {
+                50% { opacity: 0.5; }
+            }
+            .fp-backdrop {
+                display: none;
+                position: fixed;
+                top: 56px;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                z-index: 9998;
+            }
+            .fp-backdrop.open {
+                display: block;
+            }
+            .fp-panel {
+                display: none;
+                position: fixed;
+                top: 72px;
+                right: 20px;
+                width: 380px;
+                max-height: calc(100vh - 90px);
+                background: #fff;
+                border-radius: 12px;
+                box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.05);
+                z-index: 9999;
+                overflow-y: auto;
+                animation: fpSlideIn 0.25s ease;
+            }
+            .fp-panel.open {
+                display: block;
+            }
+            @keyframes fpSlideIn {
+                from {
+                    opacity: 0;
+                    transform: translateY(-12px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+            .fp-header {
+                position: sticky;
+                top: 0;
+                z-index: 1;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 12px 16px;
+                background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+                border-bottom: 1px solid #dee2e6;
+                border-radius: 12px 12px 0 0;
+                cursor: move;
+                user-select: none;
+            }
+            .fp-header .fp-title {
+                font-size: 14px;
+                font-weight: 700;
+            }
+            .fp-close {
+                background: none;
+                border: none;
+                font-size: 18px;
+                cursor: pointer;
+                color: #6c757d;
+                padding: 0 4px;
+                line-height: 1;
+            }
+            .fp-close:hover {
+                color: #dc3545;
+            }
+            .fp-body {
+                padding: 12px 16px;
+            }
+            .tb-icon-btn {
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 36px;
+                height: 36px;
+                border: 1px solid #dee2e6;
+                border-radius: 8px;
+                background: #f8f9fa;
+                cursor: pointer;
+                font-size: 18px;
+                transition: all 0.2s;
+                flex-shrink: 0;
+            }
+            .tb-icon-btn:hover {
+                background: #e2e6ea;
+                transform: translateY(-1px);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            }
+            .tb-icon-btn .tb-tooltip {
+                position: absolute;
+                bottom: -28px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: #333;
+                color: #fff;
+                font-size: 10px;
+                padding: 3px 8px;
+                border-radius: 4px;
+                white-space: nowrap;
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 0.2s;
+            }
+            .tb-icon-btn:hover .tb-tooltip {
+                opacity: 1;
+            }
+        </style>
 
-            <div class="panel map-mgmt-panel">
-                <h3>地图管理</h3>
-                <div class="control-group">
-                    <button id="btn-start-mapping" class="btn">开始建图</button>
-                    <button id="btn-save-map" class="btn">保存当前地图</button>
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <header class="top-bar card">
+                <div class="pose-info">
+                    <div class="coord">X: <span id="val-x">0.00</span></div>
+                    <div class="coord">Y: <span id="val-y">0.00</span></div>
+                    <div class="coord">Yaw: <span id="val-yaw">0.00</span>°</div>
+                    <div class="coord">状态: <span id="val-status">离线</span></div>
                 </div>
-                <div class="control-group">
-                    <label>选择地图：</label>
-                    <select id="select-maps">
-                        <option value="">-- 请选择 --</option>
-                    </select>
-                    <button id="btn-load-map" class="btn">加载地图</button>
-                </div>
-            </div>
-
-            <div class="panel tool-panel">
-                <h3>交互工具</h3>
-                <div class="control-group">
-                    <button id="btn-pose-estimate" class="btn">2D 估计位姿</button>
-                    <button id="btn-nav-goal" class="btn">2D 导航目标</button>
-                </div>
-            </div>
-
-            <div class="panel speed-panel">
-                <h3>速度选择 (m/s)</h3>
-                <div class="speed-row">
-                    <div class="control-group item-inline">
-                        <label>线速:</label>
-                        <input type="number" id="input-linear" min="0.05" max="0.4" step="0.05" value="0.2">
+                <div class="header-actions" style="display: flex; gap: 6px; align-items: center;">
+                    <button id="btn-estop" style="padding: 6px 14px; background: #dc3545; color: white; font-weight: 700; font-size: 13px; border: 2px solid #bd2130; border-radius: 8px; cursor: pointer; box-shadow: 0 2px 6px rgba(220,53,69,0.3);">🛑 急停</button>
+                    <button id="btn-resume" style="display: none; padding: 6px 14px; background: #28a745; color: white; font-weight: 700; font-size: 13px; border: 2px solid #1e7e34; border-radius: 8px; cursor: pointer;">♻️ 恢复</button>
+                    <div style="width: 1px; height: 24px; background: #dee2e6; margin: 0 2px;"></div>
+                    <div class="tb-icon-btn" onclick="toggleFloatingPanel('fp-ops')" title="操作控制台">
+                        🎮<span class="tb-tooltip">操作控制台</span>
                     </div>
-                    <div class="control-group item-inline">
-                        <label>角速:</label>
-                        <input type="number" id="input-angular" min="0.1" max="1.5" step="0.1" value="1.0">
+                    <div class="tb-icon-btn" onclick="toggleFloatingPanel('fp-route')" title="路线控制台">
+                        🗺️<span class="tb-tooltip">路线控制台</span>
                     </div>
+                    <div class="tb-icon-btn" onclick="toggleFloatingPanel('fp-console')" title="硬件控制台">
+                        🎛️<span class="tb-tooltip">硬件控制台</span>
+                    </div>
+                    <button id="btn-cancel-nav-header" onclick="document.getElementById('btn-cancel-nav').click()" style="padding: 5px 12px; background: #fff; color: #dc3545; font-weight: 600; font-size: 12px; border: 2px solid #dc3545; border-radius: 8px; cursor: pointer;">✕ 取消导航</button>
                 </div>
-            </div>
-        </aside>
+            </header>
 
-        <!-- 主区域：地图与导航 -->
-        <main class="main-map">
-            <div id="map-canvas"></div>
-            
-            <!-- 摇杆层 (Overlay) -->
-            <div class="joystick-overlay">
-                <div class="joystick-container left">
-                    <div id="joystick-left"></div>
-                    <div class="label">平移 (前进/侧移)</div>
-                </div>
-                <div class="joystick-container right">
-                    <div id="joystick-right"></div>
-                    <div class="label">旋转 (转向)</div>
-                </div>
-            </div>
-
-            <div class="map-overlay">
-                <div class="map-tools">
-                    <button id="btn-mirror-video" class="btn">镜像画面</button>
-                    <button id="btn-clear-costmap" class="btn">清理代价地图</button>
-                    <button id="btn-stop-nav" class="btn btn-danger">紧急停止</button>
-                </div>
+            <div class="canvas-wrapper card">
+                <canvas id="mapCanvas"></canvas>
+                <div class="loading-overlay" id="loading">正在加载地图...</div>
+                <div class="info-text" id="mode-text" style="position: absolute; bottom: 8px; left: 12px; font-size: 11px; background: rgba(255,255,255,0.85); padding: 3px 10px; border-radius: 4px;">
+                    模式: 浏览</div>
             </div>
         </main>
+
+        <!-- 浮动面板背景 -->
+        <div class="fp-backdrop" id="fp-backdrop" onclick="closeUnlockedPanels()"></div>
+
+        <!-- ===== 浮动面板: 操作控制台 ===== -->
+        <div class="fp-panel" id="fp-ops">
+            <div class="fp-header">
+                <span class="fp-title">🎮 操作控制台</span>
+                <button class="fp-close" onclick="closeAllFloatingPanels()">✕</button>
+            </div>
+            <div class="fp-body">
+                <div style="margin-bottom: 12px;">
+                    <button id="btn-reset-view" class="btn btn-outline small" style="width: 100%; padding: 8px; font-size: 12px;">🔄 重置视角</button>
+                </div>
+                <div style="margin-bottom: 12px; padding: 10px; background: #f8f9fa; border-radius: 8px;">
+                    <div style="font-size: 12px; font-weight: 600; margin-bottom: 8px;">🚀 自动化流程</div>
+                    <div style="display: flex; gap: 6px; margin-bottom: 6px;">
+                        <button id="btn-start-mapping" class="btn small" style="flex:1; padding: 8px 4px; font-size: 11px; background: #28a745; color: white; border: none;">🗺️ 开始建图</button>
+                        <button id="btn-save-map" class="btn small" style="flex:1; padding: 8px 4px; font-size: 11px; background: #17a2b8; color: white; border: none;">💾 保存地图</button>
+                    </div>
+                </div>
+                <div style="padding: 10px; background: #f8f9fa; border-radius: 8px;">
+                    <div style="font-size: 12px; font-weight: 600; margin-bottom: 8px;">🕹️ 运动控制</div>
+                    <div class="joystick-container" style="display: flex; justify-content: center; margin-bottom: 8px;">
+                        <div id="joystick"></div>
+                    </div>
+                    <button id="btn-stop" class="btn btn-danger" style="width: 100%; padding: 8px; font-size: 13px;">STOP</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 浮动面板: 路线控制台 ===== -->
+        <div class="fp-panel" id="fp-route">
+            <div class="fp-header">
+                <span class="fp-title">🗺️ 路线控制台</span>
+                <button class="fp-close" onclick="closeAllFloatingPanels()">✕</button>
+            </div>
+            <div class="fp-body">
+                <div style="margin-bottom: 12px; padding: 10px; background: #f8f9fa; border-radius: 8px;">
+                    <div style="font-size: 12px; font-weight: 600; margin-bottom: 8px;">🗺️ 地图</div>
+                    <select id="map-select" style="width: 100%; font-size: 11px; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                        <option value="">载入地图...</option>
+                    </select>
+                </div>
+                <div style="margin-bottom: 12px; padding: 10px; background: #e7f1ff; border-radius: 8px;">
+                    <div style="font-size: 12px; font-weight: 600; color: #004085; margin-bottom: 8px;">🧭 导航模式</div>
+                    <div style="display: flex; gap: 6px;">
+                        <button id="btn-mode-pose" class="btn btn-outline small" style="flex:1; padding: 6px; font-size: 11px;">位姿</button>
+                        <button id="btn-mode-goal" class="btn btn-outline small" style="flex:1; padding: 6px; font-size: 11px;">目标</button>
+                        <button id="btn-cancel-nav" class="btn btn-danger small" style="flex:1; padding: 6px; font-size: 11px;">取消</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 浮动面板: 硬件控制台 ===== -->
+        <div class="fp-panel" id="fp-console">
+            <div class="fp-header">
+                <span class="fp-title">🎛️ 硬件控制台</span>
+                <button class="fp-close" onclick="closeAllFloatingPanels()">✕</button>
+            </div>
+            <div class="fp-body">
+                <div style="margin-bottom: 12px; padding: 10px; background: #f0f7ff; border-radius: 8px;">
+                    <div style="font-size: 12px; font-weight: 600; color: #0d47a1; margin-bottom: 8px;">📌 推杆控制</div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn small" onclick="consolePushrod('open')" style="flex: 1; padding: 8px; font-size: 12px; background: #28a745; color: white; border: none; border-radius: 6px;">▲ 打开</button>
+                        <button class="btn small" onclick="consolePushrod('close')" style="flex: 1; padding: 8px; font-size: 12px; background: #dc3545; color: white; border: none; border-radius: 6px;">▼ 关闭</button>
+                    </div>
+                </div>
+                <div style="margin-bottom: 12px; padding: 10px; background: #f0fff4; border-radius: 8px;">
+                    <div style="font-size: 12px; font-weight: 600; color: #1b5e20; margin-bottom: 8px;">🦾 夹爪控制</div>
+                    <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 8px;">
+                        <span style="font-size: 11px;">开度(mm):</span>
+                        <input type="number" id="gripper-mm" value="75.2" step="1" min="0" max="80" style="width: 70px; padding: 4px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px;">
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn small" onclick="consoleGripper(parseFloat(document.getElementById('gripper-mm').value))" style="flex: 1; padding: 8px; font-size: 12px; background: #28a745; color: white; border: none; border-radius: 6px;">打开</button>
+                        <button class="btn small" onclick="consoleGripper(0)" style="flex: 1; padding: 8px; font-size: 12px; background: #dc3545; color: white; border: none; border-radius: 6px;">关闭</button>
+                    </div>
+                </div>
+                <div id="console-status" style="font-size: 11px; color: #666; text-align: center; margin-top: 8px;"></div>
+            </div>
+        </div>
     </div>
 
     <script src="js/main.js"></script>

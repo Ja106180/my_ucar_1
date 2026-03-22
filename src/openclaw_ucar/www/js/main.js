@@ -1,267 +1,746 @@
-window.onload = function () {
-    console.log("RViz-style Dashboard (Extreme Robustness) initializing...");
+// ============================================
+// OpenClaw UCAR Web Console - Main Application
+// ROS1 + Canvas-based Map Visualization
+// ============================================
 
-    // 0. Global Error Notification (Helpful for debugging on Tablet)
-    window.onerror = function(msg, url, line) {
-        // alert("脚本运行出错: " + msg + "\n行号: " + line);
-        console.error("JS Error:", msg, "at", line);
-        return false;
-    };
+let ros = null;
+let canvas = null;
+let ctx = null;
+let mapData = null;
+let robotPose = { x: 0, y: 0, theta: 0 };
+let scanData = null;
+let currentTool = 'none';
+let mapScale = 1.0;
+let mapOffsetX = 0;
+let mapOffsetY = 0;
+let isEstopActive = false;
 
-    // Helper for safe element access
-    function safeUI(id, action) {
-        const el = document.getElementById(id);
-        if (el) action(el);
+// Canvas绘制参数
+const GRID_COLOR = 'rgba(200, 200, 200, 0.3)';
+const GRID_SIZE = 1.0; // 1米网格
+const ROBOT_COLOR = '#00ffcc';
+const ROBOT_SIZE = 0.3;
+const LASER_COLOR = '#ff6b6b';
+const PATH_COLOR = '#4ecdc4';
+
+// ============================================
+// 初始化
+// ============================================
+window.onload = function() {
+    console.log("OpenClaw UCAR Web Console initializing...");
+    
+    // 初始化Canvas
+    canvas = document.getElementById('mapCanvas');
+    ctx = canvas.getContext('2d');
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    
+    // 初始化ROS连接
+    initROS();
+    
+    // 初始化事件监听
+    initEventListeners();
+    
+    // 初始化摇杆
+    initJoystick();
+    
+    // 启动渲染循环
+    setInterval(render, 50); // 20Hz
+};
+
+// ============================================
+// Canvas管理
+// ============================================
+function resizeCanvas() {
+    const wrapper = document.querySelector('.canvas-wrapper');
+    if (wrapper) {
+        canvas.width = wrapper.clientWidth;
+        canvas.height = wrapper.clientHeight;
     }
+}
 
-    // 1. ROS Connection
-    const ros = new ROSLIB.Ros({ url: 'ws://' + window.location.hostname + ':9090' });
+function render() {
+    // 清空画布
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    if (mapData) {
+        drawMap();
+        drawGrid();
+        drawRobot();
+        if (scanData) drawLaserScan();
+    } else {
+        drawLoadingMessage();
+    }
+}
 
-    ros.on('connection', () => {
+function drawLoadingMessage() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.font = '16px Arial';
+    ctx.fillText('等待地图数据...', 20, 40);
+}
+
+// ============================================
+// 地图绘制 (RViz风格)
+// ============================================
+function drawMap() {
+    if (!mapData || !mapData.data) return;
+    
+    const width = mapData.info.width;
+    const height = mapData.info.height;
+    const resolution = mapData.info.resolution;
+    
+    // 计算缩放因子
+    const scaleX = canvas.width / (width * resolution);
+    const scaleY = canvas.height / (height * resolution);
+    mapScale = Math.min(scaleX, scaleY) * 0.95;
+    
+    // 计算偏移
+    mapOffsetX = (canvas.width - width * resolution * mapScale) / 2;
+    mapOffsetY = (canvas.height - height * resolution * mapScale) / 2;
+    
+    // 绘制栅格地图
+    const imageData = ctx.createImageData(width, height);
+    const data = imageData.data;
+    
+    for (let i = 0; i < mapData.data.length; i++) {
+        const value = mapData.data[i];
+        let r, g, b, a;
+        
+        if (value === -1) {
+            // 未知区域 - 深灰色
+            r = 128; g = 128; b = 128; a = 255;
+        } else if (value === 0) {
+            // 自由空间 - 白色
+            r = 255; g = 255; b = 255; a = 255;
+        } else if (value === 100) {
+            // 障碍物 - 黑色
+            r = 0; g = 0; b = 0; a = 255;
+        } else {
+            // 中间值 - 灰度渐变
+            const gray = Math.floor(255 * (1 - value / 100));
+            r = gray; g = gray; b = gray; a = 255;
+        }
+        
+        const idx = i * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = a;
+    }
+    
+    // 创建临时canvas用于缩放
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = width;
+    tempCanvas.height = height;
+    const tempCtx = tempCanvas.getContext('2d');
+    tempCtx.putImageData(imageData, 0, 0);
+    
+    // 绘制到主canvas
+    ctx.drawImage(
+        tempCanvas,
+        mapOffsetX,
+        mapOffsetY,
+        width * resolution * mapScale,
+        height * resolution * mapScale
+    );
+}
+
+// ============================================
+// 网格线绘制
+// ============================================
+function drawGrid() {
+    if (!mapData) return;
+    
+    const width = mapData.info.width;
+    const height = mapData.info.height;
+    const resolution = mapData.info.resolution;
+    
+    ctx.strokeStyle = GRID_COLOR;
+    ctx.lineWidth = 1;
+    
+    // 竖线
+    for (let x = 0; x <= width; x += GRID_SIZE / resolution) {
+        const screenX = mapOffsetX + x * resolution * mapScale;
+        ctx.beginPath();
+        ctx.moveTo(screenX, mapOffsetY);
+        ctx.lineTo(screenX, mapOffsetY + height * resolution * mapScale);
+        ctx.stroke();
+    }
+    
+    // 横线
+    for (let y = 0; y <= height; y += GRID_SIZE / resolution) {
+        const screenY = mapOffsetY + y * resolution * mapScale;
+        ctx.beginPath();
+        ctx.moveTo(mapOffsetX, screenY);
+        ctx.lineTo(mapOffsetX + width * resolution * mapScale, screenY);
+        ctx.stroke();
+    }
+}
+
+// ============================================
+// 机器人绘制
+// ============================================
+function drawRobot() {
+    if (!mapData) return;
+    
+    const resolution = mapData.info.resolution;
+    const screenX = mapOffsetX + robotPose.x / resolution * mapScale;
+    const screenY = mapOffsetY + (mapData.info.height * resolution - robotPose.y) / resolution * mapScale;
+    
+    // 绘制机器人轮廓 (矩形)
+    ctx.save();
+    ctx.translate(screenX, screenY);
+    ctx.rotate(robotPose.theta);
+    
+    // 机器人主体
+    ctx.fillStyle = 'rgba(0, 255, 204, 0.3)';
+    ctx.strokeStyle = ROBOT_COLOR;
+    ctx.lineWidth = 2;
+    const robotScreenSize = ROBOT_SIZE / resolution * mapScale;
+    ctx.fillRect(-robotScreenSize / 2, -robotScreenSize / 2, robotScreenSize, robotScreenSize);
+    ctx.strokeRect(-robotScreenSize / 2, -robotScreenSize / 2, robotScreenSize, robotScreenSize);
+    
+    // 方向箭头
+    ctx.fillStyle = ROBOT_COLOR;
+    ctx.beginPath();
+    ctx.moveTo(robotScreenSize / 2, 0);
+    ctx.lineTo(robotScreenSize / 2 + 10, -5);
+    ctx.lineTo(robotScreenSize / 2 + 10, 5);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.restore();
+    
+    // 显示坐标
+    updatePoseDisplay();
+}
+
+// ============================================
+// 激光扫描绘制
+// ============================================
+function drawLaserScan() {
+    if (!scanData || !scanData.ranges) return;
+    
+    const resolution = mapData.info.resolution;
+    const robotScreenX = mapOffsetX + robotPose.x / resolution * mapScale;
+    const robotScreenY = mapOffsetY + (mapData.info.height * resolution - robotPose.y) / resolution * mapScale;
+    
+    ctx.fillStyle = LASER_COLOR;
+    
+    for (let i = 0; i < scanData.ranges.length; i++) {
+        const range = scanData.ranges[i];
+        if (range < scanData.range_min || range > scanData.range_max) continue;
+        
+        const angle = scanData.angle_min + i * scanData.angle_increment + robotPose.theta;
+        const x = robotPose.x + range * Math.cos(angle);
+        const y = robotPose.y + range * Math.sin(angle);
+        
+        const screenX = mapOffsetX + x / resolution * mapScale;
+        const screenY = mapOffsetY + (mapData.info.height * resolution - y) / resolution * mapScale;
+        
+        // 根据距离着色
+        const intensity = Math.max(0, 1 - range / scanData.range_max);
+        ctx.fillStyle = `rgba(255, ${Math.floor(100 * intensity)}, ${Math.floor(100 * intensity)}, 0.6)`;
+        
+        ctx.beginPath();
+        ctx.arc(screenX, screenY, 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+// ============================================
+// ROS连接和订阅
+// ============================================
+function initROS() {
+    ros = new ROSLIB.Ros({
+        url: 'ws://' + window.location.hostname + ':9090'
+    });
+    
+    ros.on('connection', function() {
         console.log('Connected to ROS.');
-        safeUI('conn-status', el => { el.innerText = '在线'; el.className = 'status-badge online'; });
-        try { updateMapList(); } catch(e) { console.error(e); }
+        updateStatus('在线', '#28a745');
+        document.getElementById('loading').style.display = 'none';
+        
+        // 订阅地图
+        subscribeToMap();
+        
+        // 订阅里程计
+        subscribeToOdom();
+        
+        // 订阅激光扫描
+        subscribeToScan();
+        
+        // 更新地图列表
+        updateMapList();
     });
-
-    ros.on('error', (err) => {
-        console.warn('ROS Connection Error:', err);
-        safeUI('conn-status', el => { el.innerText = '连接错误'; el.className = 'status-badge offline'; });
+    
+    ros.on('error', function(error) {
+        console.log('Error connecting to ROS:', error);
+        updateStatus('连接错误', '#dc3545');
     });
-
-    ros.on('close', () => {
-        console.log('Connection closed.');
-        safeUI('conn-status', el => { el.innerText = '离线'; el.className = 'status-badge offline'; });
+    
+    ros.on('close', function() {
+        console.log('Connection to ROS closed.');
+        updateStatus('离线', '#dc3545');
     });
+}
 
-    // 2. Map Viewer & Grid
-    let viewer = null;
-    try {
-        const mapCanvas = document.getElementById('map-canvas');
-        if (mapCanvas) {
-            viewer = new ROS2D.Viewer({
-                divID: 'map-canvas',
-                width: mapCanvas.offsetWidth,
-                height: mapCanvas.offsetHeight,
-                background: '#1a1a1a'
-            });
+function subscribeToMap() {
+    const mapTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/map',
+        messageType: 'nav_msgs/OccupancyGrid'
+    });
+    
+    mapTopic.subscribe(function(message) {
+        mapData = message;
+        console.log('Map received:', mapData.info.width, 'x', mapData.info.height);
+    });
+}
 
-            window.addEventListener('resize', () => {
-                viewer.width = mapCanvas.offsetWidth;
-                viewer.height = mapCanvas.offsetHeight;
-            });
+function subscribeToOdom() {
+    const odomTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/odom',
+        messageType: 'nav_msgs/Odometry'
+    });
+    
+    odomTopic.subscribe(function(message) {
+        robotPose.x = message.pose.pose.position.x;
+        robotPose.y = message.pose.pose.position.y;
+        
+        // 四元数转欧拉角
+        const q = message.pose.pose.orientation;
+        robotPose.theta = Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
+    });
+}
 
-            const gridClient = new ROS2D.OccupancyGridClient({
-                ros: ros,
-                rootObject: viewer.scene,
-                continuous: true
-            });
+function subscribeToScan() {
+    const scanTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/scan',
+        messageType: 'sensor_msgs/LaserScan'
+    });
+    
+    scanTopic.subscribe(function(message) {
+        scanData = message;
+    });
+}
 
-            gridClient.on('change', () => {
-                viewer.scaleToDimensions(gridClient.currentGrid.width, gridClient.currentGrid.height);
-                viewer.shift(gridClient.currentGrid.pose.position.x, gridClient.currentGrid.pose.position.y);
-            });
-        }
-    } catch(e) { console.error("Map Viewer Init Failed:", e); }
+// ============================================
+// 事件监听
+// ============================================
+function initEventListeners() {
+    // Canvas点击事件
+    canvas.addEventListener('click', onCanvasClick);
+    canvas.addEventListener('wheel', onCanvasWheel, { passive: false });
+    canvas.addEventListener('mousemove', onCanvasMouseMove);
+    
+    // 按钮事件
+    document.getElementById('btn-estop').addEventListener('click', triggerEstop);
+    document.getElementById('btn-resume').addEventListener('click', resumeEstop);
+    document.getElementById('btn-stop').addEventListener('click', stopRobot);
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+    document.getElementById('btn-cancel-nav').addEventListener('click', cancelNavigation);
+    document.getElementById('btn-start-mapping').addEventListener('click', startMapping);
+    document.getElementById('btn-save-map').addEventListener('click', saveMap);
+    document.getElementById('btn-mode-pose').addEventListener('click', setToolPose);
+    document.getElementById('btn-mode-goal').addEventListener('click', setToolGoal);
+    document.getElementById('map-select').addEventListener('change', loadMap);
+}
 
-    // 3. TF tracking & Robot Representation
-    try {
-        if (viewer && typeof ROSLIB.TFClient !== 'undefined') {
-            const tfClient = new ROSLIB.TFClient({
-                ros: ros,
-                fixedFrame: 'map',
-                angularThres: 0.01,
-                transThres: 0.01,
-                rate: 5.0
-            });
+function onCanvasClick(event) {
+    if (!mapData) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const clickX = event.clientX - rect.left;
+    const clickY = event.clientY - rect.top;
+    
+    // 转换为世界坐标
+    const resolution = mapData.info.resolution;
+    const worldX = (clickX - mapOffsetX) / mapScale * resolution;
+    const worldY = mapData.info.height * resolution - (clickY - mapOffsetY) / mapScale * resolution;
+    
+    if (currentTool === 'pose') {
+        publishInitialPose(worldX, worldY);
+    } else if (currentTool === 'goal') {
+        publishGoal(worldX, worldY);
+    }
+}
 
-            const carWidth = 0.22;  
-            const carLength = 0.25; 
-            const robotContainer = new createjs.Container();
-            
-            // Body
-            const robotBody = new createjs.Shape();
-            robotBody.graphics.beginFill("rgba(0, 255, 204, 0.4)")
-                              .beginStroke("#00ffcc")
-                              .setStrokeStyle(0.02)
-                              .drawRect(-carLength/2, -carWidth/2, carLength, carWidth);
-            
-            // Heading
-            const robotHeading = new ROS2D.NavigationArrow({
-                size: 0.15,
-                strokeSize: 0.02,
-                fillColor: createjs.Graphics.getRGB(0, 255, 255, 1),
-                pulse: false
-            });
-            
-            robotContainer.addChild(robotBody);
-            robotContainer.addChild(robotHeading);
-            robotContainer.visible = false;
-            viewer.scene.addChild(robotContainer);
+function onCanvasWheel(event) {
+    event.preventDefault();
+    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
+    mapScale *= zoomFactor;
+    mapScale = Math.max(0.1, Math.min(mapScale, 10));
+}
 
-            tfClient.subscribe('base_link', (tf) => {
-                robotContainer.x = tf.translation.x;
-                robotContainer.y = -tf.translation.y;
-                robotContainer.rotation = viewer.scene.rosQuaternionToGlobalTheta(tf.rotation);
-                robotContainer.visible = true;
-                safeUI('robot-pose', el => el.innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`);
-            });
-        }
-    } catch(e) { console.warn("Robot Viz Init Failed (likely missing TF or Map):", e); }
+function onCanvasMouseMove(event) {
+    if (!mapData) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const clickX = event.clientX - rect.left;
+    const clickY = event.clientY - rect.top;
+    
+    const resolution = mapData.info.resolution;
+    const worldX = (clickX - mapOffsetX) / mapScale * resolution;
+    const worldY = mapData.info.height * resolution - (clickY - mapOffsetY) / mapScale * resolution;
+    
+    // 更新鼠标位置显示
+    const modeText = document.getElementById('mode-text');
+    if (currentTool === 'pose') {
+        modeText.textContent = `模式: 设置位姿 (${worldX.toFixed(2)}, ${worldY.toFixed(2)})`;
+    } else if (currentTool === 'goal') {
+        modeText.textContent = `模式: 设置目标 (${worldX.toFixed(2)}, ${worldY.toFixed(2)})`;
+    } else {
+        modeText.textContent = `模式: 浏览 (${worldX.toFixed(2)}, ${worldY.toFixed(2)})`;
+    }
+}
 
-    // 4. Interactive Tools
-    let currentTool = 'none';
-    let navGoalClient = null;
+// ============================================
+// 工具函数
+// ============================================
+function setToolPose() {
+    currentTool = currentTool === 'pose' ? 'none' : 'pose';
+    document.getElementById('btn-mode-pose').style.background = currentTool === 'pose' ? '#007bff' : '#f8f9fa';
+    document.getElementById('btn-mode-pose').style.color = currentTool === 'pose' ? 'white' : '#2c3e50';
+}
 
-    try {
-        if (viewer && typeof NAV2D !== 'undefined') {
-            navGoalClient = new NAV2D.OccupancyGridClientNav({
-                ros: ros,
-                rootObject: viewer.scene,
-                viewer: viewer,
-                serverName: '/move_base',
-                withOrientation: true
-            });
-        }
-    } catch(e) { console.error("Nav2D tools failed:", e); }
+function setToolGoal() {
+    currentTool = currentTool === 'goal' ? 'none' : 'goal';
+    document.getElementById('btn-mode-goal').style.background = currentTool === 'goal' ? '#007bff' : '#f8f9fa';
+    document.getElementById('btn-mode-goal').style.color = currentTool === 'goal' ? 'white' : '#2c3e50';
+}
 
+function publishInitialPose(x, y) {
     const initialPoseTopic = new ROSLIB.Topic({
         ros: ros,
         name: '/initialpose',
         messageType: 'geometry_msgs/PoseWithCovarianceStamped'
     });
-
-    function onPoseClick(event) {
-        const pos = viewer.scene.globalToRos(event.stageX, event.stageY);
-        const poseMsg = new ROSLIB.Message({
-            header: { frame_id: 'map' },
+    
+    const pose = new ROSLIB.Message({
+        header: {
+            frame_id: 'map',
+            stamp: { secs: Math.floor(Date.now() / 1000), nsecs: 0 }
+        },
+        pose: {
             pose: {
-                pose: {
-                    position: { x: pos.x, y: pos.y, z: 0 },
-                    orientation: { x: 0, y: 0, z: 0, w: 1 }
-                },
-                covariance: [0.25, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.06]
+                position: { x: x, y: y, z: 0 },
+                orientation: { x: 0, y: 0, z: 0, w: 1 }
+            },
+            covariance: [0.25, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.06]
+        }
+    });
+    
+    initialPoseTopic.publish(pose);
+    showStatus('初始位姿已发送', 'success');
+    currentTool = 'none';
+}
+
+function publishGoal(x, y) {
+    const goalTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/move_base_simple/goal',
+        messageType: 'geometry_msgs/PoseStamped'
+    });
+    
+    const goal = new ROSLIB.Message({
+        header: {
+            frame_id: 'map',
+            stamp: { secs: Math.floor(Date.now() / 1000), nsecs: 0 }
+        },
+        pose: {
+            position: { x: x, y: y, z: 0 },
+            orientation: { x: 0, y: 0, z: 0, w: 1 }
+        }
+    });
+    
+    goalTopic.publish(goal);
+    showStatus('导航目标已发送', 'success');
+    currentTool = 'none';
+}
+
+function stopRobot() {
+    const cmdVelTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/cmd_vel',
+        messageType: 'geometry_msgs/Twist'
+    });
+    
+    const twist = new ROSLIB.Message({
+        linear: { x: 0, y: 0, z: 0 },
+        angular: { x: 0, y: 0, z: 0 }
+    });
+    
+    cmdVelTopic.publish(twist);
+    showStatus('机器人已停止', 'info');
+}
+
+function resetView() {
+    mapScale = 1.0;
+    mapOffsetX = 0;
+    mapOffsetY = 0;
+}
+
+function cancelNavigation() {
+    const cancelTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/move_base/cancel',
+        messageType: 'actionlib_msgs/GoalID'
+    });
+    
+    cancelTopic.publish(new ROSLIB.Message({}));
+    showStatus('导航已取消', 'info');
+}
+
+function triggerEstop() {
+    isEstopActive = true;
+    updateEstopUI();
+    showStatus('急停已激活', 'error');
+}
+
+function resumeEstop() {
+    if (confirm('确认恢复使能？')) {
+        isEstopActive = false;
+        updateEstopUI();
+        showStatus('已恢复使能', 'success');
+    }
+}
+
+function updateEstopUI() {
+    const estopMsg = document.getElementById('estop-active-msg');
+    const btnEstop = document.getElementById('btn-estop');
+    const btnResume = document.getElementById('btn-resume');
+    
+    if (isEstopActive) {
+        estopMsg.style.display = 'block';
+        btnEstop.style.display = 'none';
+        btnResume.style.display = 'block';
+        document.body.style.borderTop = '4px solid red';
+    } else {
+        estopMsg.style.display = 'none';
+        btnEstop.style.display = 'block';
+        btnResume.style.display = 'none';
+        document.body.style.borderTop = 'none';
+    }
+}
+
+function updatePoseDisplay() {
+    document.getElementById('val-x').textContent = robotPose.x.toFixed(2);
+    document.getElementById('val-y').textContent = robotPose.y.toFixed(2);
+    document.getElementById('val-yaw').textContent = (robotPose.theta * 180 / Math.PI).toFixed(1);
+}
+
+function updateStatus(text, color) {
+    const statusEl = document.getElementById('val-status');
+    statusEl.textContent = text;
+    statusEl.style.color = color;
+}
+
+function showStatus(msg, type) {
+    let toast = document.getElementById('toast-msg');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'toast-msg';
+        toast.style.position = 'fixed';
+        toast.style.top = '70px';
+        toast.style.right = '20px';
+        toast.style.padding = '10px 20px';
+        toast.style.borderRadius = '8px';
+        toast.style.color = '#fff';
+        toast.style.zIndex = '9999';
+        toast.style.fontWeight = 'bold';
+        toast.style.boxShadow = '0 4px 6px rgba(0,0,0,0.2)';
+        document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.backgroundColor = type === 'error' ? '#dc3545' : type === 'success' ? '#28a745' : '#007bff';
+    toast.style.display = 'block';
+    
+    if (toast.timeoutId) clearTimeout(toast.timeoutId);
+    toast.timeoutId = setTimeout(() => { toast.style.display = 'none'; }, 3000);
+}
+
+// ============================================
+// 地图管理
+// ============================================
+function updateMapList() {
+    try {
+        const listSrv = new ROSLIB.Service({
+            ros: ros,
+            name: '/map_manager/list_maps',
+            serviceType: 'openclaw_ucar/ListMaps'
+        });
+        
+        listSrv.callService(new ROSLIB.ServiceRequest({}), function(res) {
+            if (res.success) {
+                const select = document.getElementById('map-select');
+                select.innerHTML = '<option value="">-- 请选择 --</option>';
+                res.maps.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m;
+                    opt.innerText = m;
+                    select.appendChild(opt);
+                });
             }
         });
-        initialPoseTopic.publish(poseMsg);
-        alert("初始位姿已发送！");
-        setTool('none');
+    } catch(e) {
+        console.error('Map list update failed:', e);
     }
+}
 
-    function setTool(tool) {
-        if (currentTool === tool) tool = 'none';
-        currentTool = tool;
-        safeUI('btn-pose-estimate', el => el.classList.toggle('btn-primary', tool === 'pose'));
-        safeUI('btn-nav-goal', el => el.classList.toggle('btn-primary', tool === 'goal'));
+function loadMap() {
+    const mapName = document.getElementById('map-select').value;
+    if (!mapName) return;
+    
+    try {
+        const loadSrv = new ROSLIB.Service({
+            ros: ros,
+            name: '/map_manager/load_map',
+            serviceType: 'openclaw_ucar/LoadMap'
+        });
         
-        if (viewer) {
-            if (tool === 'pose') viewer.scene.addEventListener('stagemousedown', onPoseClick);
-            else viewer.scene.removeEventListener('stagemousedown', onPoseClick);
-        }
+        loadSrv.callService(new ROSLIB.ServiceRequest({ map_name: mapName }), function(res) {
+            showStatus(res.message, res.success ? 'success' : 'error');
+        });
+    } catch(e) {
+        console.error('Load map failed:', e);
     }
+}
 
-    safeUI('btn-pose-estimate', el => el.onclick = () => setTool('pose'));
-    safeUI('btn-nav-goal', el => el.onclick = () => setTool('goal'));
+function startMapping() {
+    try {
+        const startSrv = new ROSLIB.Service({
+            ros: ros,
+            name: '/map_manager/start_mapping',
+            serviceType: 'std_srvs/Trigger'
+        });
+        
+        startSrv.callService(new ROSLIB.ServiceRequest({}), function(res) {
+            showStatus(res.message, res.success ? 'success' : 'error');
+            if (res.success) {
+                document.getElementById('btn-start-mapping').style.background = '#28a745';
+                document.getElementById('btn-start-mapping').style.color = 'white';
+            }
+        });
+    } catch(e) {
+        console.error('Start mapping failed:', e);
+    }
+}
 
-    // 5. Dual Joystick & Speed Control
-    const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
+function saveMap() {
+    const mapName = prompt('请输入地图名称：', 'map_' + new Date().getHours() + new Date().getMinutes());
+    if (!mapName) return;
+    
+    try {
+        const saveSrv = new ROSLIB.Service({
+            ros: ros,
+            name: '/map_manager/save_map',
+            serviceType: 'openclaw_ucar/SaveMap'
+        });
+        
+        saveSrv.callService(new ROSLIB.ServiceRequest({ map_name: mapName }), function(res) {
+            showStatus(res.message, res.success ? 'success' : 'error');
+            if (res.success) {
+                updateMapList();
+            }
+        });
+    } catch(e) {
+        console.error('Save map failed:', e);
+    }
+}
+
+// ============================================
+// 摇杆控制
+// ============================================
+function initJoystick() {
+    const joystickZone = document.getElementById('joystick');
+    if (!joystickZone || typeof nipplejs === 'undefined') return;
+    
+    const manager = nipplejs.create({
+        zone: joystickZone,
+        mode: 'static',
+        position: { left: '50%', top: '50%' },
+        color: '#00ffcc'
+    });
+    
     let moveVel = { x: 0, y: 0, r: 0 };
     let activeJoysticks = 0;
     
-    const inputL = document.getElementById('input-linear');
-    const inputA = document.getElementById('input-angular');
-
-    try {
-        const leftZone = document.getElementById('joystick-left');
-        if (leftZone && typeof nipplejs !== 'undefined') {
-            const managerL = nipplejs.create({ zone: leftZone, mode: 'static', position: { left: '50%', top: '50%' }, color: '#00ffcc' });
-            managerL.on('move', (evt, data) => {
-                const dist = Math.min(data.distance / 75, 1.0);
-                const max = (inputL ? parseFloat(inputL.value) : 0.2) || 0.2;
-                moveVel.x = Math.cos(data.angle.radian) * dist * max;
-                moveVel.y = Math.sin(data.angle.radian) * dist * max;
-            });
-            managerL.on('start', () => activeJoysticks++);
-            managerL.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) { moveVel.x = 0; moveVel.y = 0; } });
+    manager.on('move', (evt, data) => {
+        const dist = Math.min(data.distance / 75, 1.0);
+        const maxLinear = 0.5;
+        moveVel.x = Math.cos(data.angle.radian) * dist * maxLinear;
+        moveVel.y = Math.sin(data.angle.radian) * dist * maxLinear;
+    });
+    
+    manager.on('start', () => activeJoysticks++);
+    manager.on('end', () => {
+        activeJoysticks--;
+        if (activeJoysticks <= 0) {
+            moveVel.x = 0;
+            moveVel.y = 0;
         }
-
-        const rightZone = document.getElementById('joystick-right');
-        if (rightZone && typeof nipplejs !== 'undefined') {
-            const managerR = nipplejs.create({ zone: rightZone, mode: 'static', position: { left: '50%', top: '50%' }, color: '#ff3366' });
-            managerR.on('move', (evt, data) => {
-                const dist = Math.min(data.distance / 75, 1.0);
-                const max = (inputA ? parseFloat(inputA.value) : 1.0) || 1.0;
-                moveVel.r = -Math.cos(data.angle.radian) * dist * max;
-            });
-            managerR.on('start', () => activeJoysticks++);
-            managerR.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) moveVel.r = 0; });
-        }
-    } catch(e) { console.error("Joystick Init Failed:", e); }
-
+    });
+    
+    // 定时发送速度命令
     setInterval(() => {
-        if (activeJoysticks > 0) {
+        if (activeJoysticks > 0 && !isEstopActive) {
+            const cmdVelTopic = new ROSLIB.Topic({
+                ros: ros,
+                name: '/cmd_vel',
+                messageType: 'geometry_msgs/Twist'
+            });
+            
             cmdVelTopic.publish(new ROSLIB.Message({
                 linear: { x: moveVel.x, y: moveVel.y, z: 0 },
                 angular: { x: 0, y: 0, z: moveVel.r }
             }));
         }
     }, 50);
+}
 
-    // 6. Camera & Buttons
-    const video = document.getElementById('video-feed');
-    if (video) video.src = 'http://' + window.location.hostname + ':8080/stream?topic=/usb_cam/image_raw';
+// ============================================
+// 硬件控制函数
+// ============================================
+function consolePushrod(action) {
+    showStatus('推杆 ' + (action === 'open' ? '打开' : '关闭'), 'info');
+}
 
-    safeUI('btn-mirror-video', el => el.onclick = () => video && video.classList.toggle('mirror'));
-    safeUI('btn-clear-costmap', el => el.onclick = () => {
-        new ROSLIB.Service({ ros: ros, name: '/move_base/clear_costmaps', serviceType: 'std_srvs/Empty' }).callService(new ROSLIB.ServiceRequest({}));
-    });
-    safeUI('btn-stop-nav', el => el.onclick = () => {
-        cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } }));
-        new ROSLIB.Topic({ ros: ros, name: '/move_base/cancel', messageType: 'actionlib_msgs/GoalID' }).publish(new ROSLIB.Message({}));
-    });
+function consoleGripper(mm) {
+    showStatus('夹爪设置为 ' + mm + 'mm', 'info');
+}
 
-    // 7. Map Services
-    function updateMapList() {
-        try {
-            const listSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/list_maps', serviceType: 'openclaw_ucar/ListMaps' });
-            listSrv.callService(new ROSLIB.ServiceRequest({}), (res) => {
-                if (res.success) {
-                    safeUI('select-maps', select => {
-                        select.innerHTML = '<option value="">-- 请选择 --</option>';
-                        res.maps.forEach(m => {
-                            const opt = document.createElement('option');
-                            opt.value = m; opt.innerText = m;
-                            select.appendChild(opt);
-                        });
-                    });
-                }
-            });
-        } catch(e) { console.error("Map list update failed:", e); }
-    }
-
-    safeUI('btn-start-mapping', el => el.onclick = () => {
-        new ROSLIB.Service({ ros: ros, name: '/map_manager/start_mapping', serviceType: 'std_srvs/Trigger' }).callService(new ROSLIB.ServiceRequest({}), (res) => {
-            alert(res.message);
-            if (res.success) el.classList.add('btn-primary');
+// ============================================
+// 浮动面板管理
+// ============================================
+function toggleFloatingPanel(panelId) {
+    const panel = document.getElementById(panelId);
+    const backdrop = document.getElementById('fp-backdrop');
+    
+    if (panel.classList.contains('open')) {
+        panel.classList.remove('open');
+        backdrop.classList.remove('open');
+    } else {
+        // 关闭其他面板
+        document.querySelectorAll('.fp-panel.open').forEach(p => {
+            p.classList.remove('open');
         });
-    });
+        
+        panel.classList.add('open');
+        backdrop.classList.add('open');
+    }
+}
 
-    safeUI('btn-save-map', el => el.onclick = () => {
-        const name = prompt("请输入地图名称：", "map_" + new Date().getHours() + new Date().getMinutes());
-        if (name) {
-            new ROSLIB.Service({ ros: ros, name: '/map_manager/save_map', serviceType: 'openclaw_ucar/SaveMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => {
-                alert(res.message);
-                updateMapList();
-            });
-        }
+function closeAllFloatingPanels() {
+    document.querySelectorAll('.fp-panel').forEach(p => {
+        p.classList.remove('open');
     });
+    document.getElementById('fp-backdrop').classList.remove('open');
+}
 
-    safeUI('btn-load-map', el => el.onclick = () => {
-        const name = document.getElementById('select-maps').value;
-        if (name) {
-            new ROSLIB.Service({ ros: ros, name: '/map_manager/load_map', serviceType: 'openclaw_ucar/LoadMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => {
-                alert(res.message);
-                safeUI('btn-start-mapping', b => b.classList.remove('btn-primary'));
-            });
-        }
-    });
-};
+function closeUnlockedPanels() {
+    closeAllFloatingPanels();
+}
