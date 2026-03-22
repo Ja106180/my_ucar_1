@@ -157,9 +157,9 @@ window.onload = function () {
         e.preventDefault();
         
         const pos = getMousePos(e);
-        // 毒药拦截：如果是无效坐标，直接放弃，绝不污染 3D 渲染器导致黑屏！
-        if (isNaN(pos.x) || isNaN(pos.y)) {
-            console.warn("未有效点击到地图平面内，拦截防止崩溃。");
+        // 全面毒药拦截：防止 NaN 或 Infinity（比如除0）坐标，这会导致后端序列化 null 使整个连接崩溃断开
+        if (!isFinite(pos.x) || !isFinite(pos.y)) {
+            console.warn("点击坐标异常(Infinity/NaN)，拦截。");
             return;
         }
 
@@ -170,8 +170,13 @@ window.onload = function () {
         interactionArrow.position.copy(dragStartPos);
         interactionArrow.setDirection(new THREE.Vector3(1, 0, 0));
         interactionArrow.setLength(0.6);
-        // 如果支持动态上色，强制使其明显
-        if (interactionArrow.setColor) interactionArrow.setColor(0x00ff00);
+        // 使用原生更稳妥的上色方式
+        if (interactionArrow.line && interactionArrow.line.material) {
+            interactionArrow.line.material.color.setHex(0x00ff00);
+        }
+        if (interactionArrow.cone && interactionArrow.cone.material) {
+            interactionArrow.cone.material.color.setHex(0x00ff00);
+        }
         interactionArrow.visible = true;
     }, true);
 
@@ -181,7 +186,7 @@ window.onload = function () {
         e.preventDefault();
 
         const dragCurrentPos = getMousePos(e);
-        if (isNaN(dragCurrentPos.x) || isNaN(dragCurrentPos.y)) return;
+        if (!isFinite(dragCurrentPos.x) || !isFinite(dragCurrentPos.y)) return;
 
         const dir = new THREE.Vector3().subVectors(dragCurrentPos, dragStartPos);
         dir.z = 0;
@@ -202,9 +207,9 @@ window.onload = function () {
         interactionArrow.visible = false;
         
         const endPos = getMousePos(e);
-        if (isNaN(endPos.x) || isNaN(endPos.y)) {
+        if (!isFinite(endPos.x) || !isFinite(endPos.y)) {
             setTool('none');
-            return; // 说明最终释放点越界或获取失败，安全放弃
+            return;
         }
 
         const dir = new THREE.Vector3().subVectors(endPos, dragStartPos);
@@ -214,21 +219,25 @@ window.onload = function () {
 
         const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), yaw);
 
+        // 构造严谨完整的 ROS Header，防某些版本的 rosbridge_server 缺少 stamp 或 seq 参数导致 Python 后端崩溃抛出异常
+        const rosHeader = { seq: 0, stamp: { secs: 0, nsecs: 0 }, frame_id: 'map' };
+
         if (currentTool === 'pose') {
             initialPoseTopic.publish(new ROSLIB.Message({
-                header: { frame_id: 'map' },
+                header: rosHeader,
                 pose: {
                     pose: { position: { x: dragStartPos.x, y: dragStartPos.y, z: 0 }, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } },
                     covariance: [0.25,0,0,0,0,0, 0,0.25,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.06]
                 }
             }));
-            console.log("-> 已发送2D位姿估计");
+            console.log("-> 已发送 2D 位姿估计");
         } else if (currentTool === 'goal') {
             goalTopic.publish(new ROSLIB.Message({
-                header: { frame_id: 'map' },
-                pose: { header: { frame_id: 'map' }, pose: { position: { x: dragStartPos.x, y: dragStartPos.y, z: 0 }, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } } }
+                header: rosHeader,
+                // 致命 Bug 修复点：移除了层层嵌套的错误，严格遵循 geometry_msgs/PoseStamped 结构
+                pose: { position: { x: dragStartPos.x, y: dragStartPos.y, z: 0 }, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } }
             }));
-            console.log("-> 已发送2D导航目标");
+            console.log("-> 已发送 2D 导航目标");
         }
         setTool('none'); // 发完自动归位
     }, true);
