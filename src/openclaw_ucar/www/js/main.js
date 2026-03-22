@@ -29,20 +29,24 @@ window.onload = function () {
 
     window.addEventListener('resize', () => viewer.resize(mapCanvas.offsetWidth, mapCanvas.offsetHeight));
 
-    // 3. Brute-Force Camera Lock Logic
+    // 3. Event Management & View Control State
     let isViewLocked = false;
-    let lockedCamPos = new THREE.Vector3();
-    let lockedCamQuat = new THREE.Quaternion();
 
-    function updateLock() {
-        if (isViewLocked) {
-            viewer.camera.position.copy(lockedCamPos);
-            viewer.camera.quaternion.copy(lockedCamQuat);
-            if (viewer.cameraControls) viewer.cameraControls.update();
+    // 此函数接管底层的 OrbitControls 状态，真正地优雅锁定或暂停操作
+    function updateCameraControls() {
+        if (viewer.cameraControls) {
+            // 如果存在，禁用旋转/平移/缩放能力（锁定或是启用了拖拽工具时）
+            const shouldDisable = isViewLocked || (typeof currentTool !== 'undefined' && currentTool !== 'none');
+            viewer.cameraControls.userRotate = !shouldDisable;
+            viewer.cameraControls.userPan = !shouldDisable;
+            viewer.cameraControls.userZoom = !shouldDisable;
+            
+            // 兼容有些版本的 OrbitControls 有 enabled 属性
+            if (viewer.cameraControls.hasOwnProperty('enabled')) {
+                viewer.cameraControls.enabled = !shouldDisable;
+            }
         }
-        requestAnimationFrame(updateLock);
     }
-    updateLock();
 
     // 4. RViz Layers
     const grid = new ROS3D.Grid({ num_cells: 20, color: '#222222', lineWidth: 1 });
@@ -141,8 +145,11 @@ window.onload = function () {
         return target;
     }
 
-    mapCanvas.addEventListener('mousedown', (e) => {
+    // 采用 pointerdown 并在捕获阶段(true)拦截，阻止到底层 OrbitControls
+    mapCanvas.addEventListener('pointerdown', (e) => {
         if (currentTool === 'none') return;
+        
+        // 核心病根解法：切断底层接收鼠标事件
         e.stopPropagation();
         e.preventDefault();
         
@@ -153,23 +160,32 @@ window.onload = function () {
         interactionArrow.position.copy(dragStartPos);
         interactionArrow.setDirection(new THREE.Vector3(1, 0, 0));
         interactionArrow.setLength(0.6);
+        // 如果支持动态上色，强制使其明显
+        if (interactionArrow.setColor) interactionArrow.setColor(0x00ff00);
         interactionArrow.visible = true;
-    });
+    }, true);
 
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('pointermove', (e) => {
         if (!isDragging) return;
+        e.stopPropagation();
         e.preventDefault();
+
         const dragCurrentPos = getMousePos(e);
         const dir = new THREE.Vector3().subVectors(dragCurrentPos, dragStartPos);
         dir.z = 0;
-        if (dir.length() > 0.05) {
+        
+        // 只有拖动长度足够长，才改变方向，避免方向在鼠标轻微抖动时归零
+        if (dir.length() > 0.02) {
             interactionArrow.setDirection(dir.normalize());
             interactionArrow.setLength(Math.max(0.6, dir.length()));
         }
-    });
+    }, true);
 
-    window.addEventListener('mouseup', (e) => {
+    window.addEventListener('pointerup', (e) => {
         if (!isDragging) return;
+        e.stopPropagation();
+        e.preventDefault();
+        
         isDragging = false;
         interactionArrow.visible = false;
         
@@ -177,7 +193,7 @@ window.onload = function () {
         const dir = new THREE.Vector3().subVectors(endPos, dragStartPos);
         dir.z = 0;
         let yaw = Math.atan2(dir.y, dir.x);
-        if (dir.length() < 0.05) yaw = 0;
+        if (dir.length() < 0.02) yaw = 0;
 
         const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), yaw);
 
@@ -189,20 +205,23 @@ window.onload = function () {
                     covariance: [0.25,0,0,0,0,0, 0,0.25,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.06]
                 }
             }));
+            console.log("-> 已发送2D位姿估计");
         } else if (currentTool === 'goal') {
             goalTopic.publish(new ROSLIB.Message({
                 header: { frame_id: 'map' },
                 pose: { header: { frame_id: 'map' }, pose: { position: { x: dragStartPos.x, y: dragStartPos.y, z: 0 }, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } } }
             }));
+            console.log("-> 已发送2D导航目标");
         }
-        setTool('none');
-    });
+        setTool('none'); // 发完自动归位
+    }, true);
 
     function setTool(tool) {
         if (currentTool === tool) tool = 'none';
         currentTool = tool;
         safeUI('btn-pose-estimate', el => el.classList.toggle('btn-primary', tool === 'pose'));
         safeUI('btn-nav-goal', el => el.classList.toggle('btn-primary', tool === 'goal'));
+        updateCameraControls(); // 每次切换工具，就去同步刷新底层相机的锁定状态
     }
 
     safeUI('btn-pose-estimate', el => el.onclick = () => setTool('pose'));
@@ -251,9 +270,8 @@ window.onload = function () {
     
     safeUI('btn-lock-map', el => el.onclick = () => {
         isViewLocked = !isViewLocked;
+        updateCameraControls(); // 真正优雅地切换底层控制器响应
         if (isViewLocked) {
-            lockedCamPos.copy(viewer.camera.position);
-            lockedCamQuat.copy(viewer.camera.quaternion);
             el.classList.add('btn-active');
             el.innerText = "解锁视角";
         } else {
