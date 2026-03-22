@@ -1,5 +1,5 @@
 window.onload = function () {
-    console.log("ROS3D RViz Dashboard (Advanced Interaction) initializing...");
+    console.log("ROS3D RViz Dashboard (High Stability) initializing...");
 
     function safeUI(id, action) {
         const el = document.getElementById(id);
@@ -29,7 +29,22 @@ window.onload = function () {
 
     window.addEventListener('resize', () => viewer.resize(mapCanvas.offsetWidth, mapCanvas.offsetHeight));
 
-    // 3. RViz Layers
+    // 3. Brute-Force Camera Lock Logic
+    let isViewLocked = false;
+    let lockedCamPos = new THREE.Vector3();
+    let lockedCamQuat = new THREE.Quaternion();
+
+    function updateLock() {
+        if (isViewLocked) {
+            viewer.camera.position.copy(lockedCamPos);
+            viewer.camera.quaternion.copy(lockedCamQuat);
+            if (viewer.cameraControls) viewer.cameraControls.update();
+        }
+        requestAnimationFrame(updateLock);
+    }
+    updateLock();
+
+    // 4. RViz Layers
     const grid = new ROS3D.Grid({ num_cells: 20, color: '#222222', lineWidth: 1 });
     viewer.addObject(grid);
 
@@ -58,24 +73,20 @@ window.onload = function () {
         material: { size: 0.12, color: 0xff3366, transparent: true, opacity: 0.8 }
     });
 
-    // 4. Robot & Trajectory
+    // Robot & Trajectory
     const robotBox = new THREE.Mesh(
         new THREE.BoxGeometry(0.25, 0.22, 0.1),
         new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.4 })
     );
-    const boxLines = new THREE.LineSegments(
-        new THREE.EdgesGeometry(robotBox.geometry),
-        new THREE.LineBasicMaterial({ color: 0x00ffcc, linewidth: 2 })
-    );
+    const boxLines = new THREE.LineSegments(new THREE.EdgesGeometry(robotBox.geometry), new THREE.LineBasicMaterial({ color: 0x00ffcc, linewidth: 2 }));
     const axes = new THREE.AxesHelper(0.4);
-    const arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0.06), 0.2, 0xffcc00);
+    const arrowHelper = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0.06), 0.2, 0xffcc00);
 
     const robotContainer = new THREE.Object3D();
-    robotContainer.add(robotBox, boxLines, axes, arrow);
+    robotContainer.add(robotBox, boxLines, axes, arrowHelper);
     robotContainer.visible = false;
     viewer.scene.add(robotContainer);
 
-    // Trajectory
     const trailLine = new THREE.Line(
         new THREE.BufferGeometry().addAttribute('position', new THREE.BufferAttribute(new Float32Array(300), 3)),
         new THREE.LineBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.6, linewidth: 2 })
@@ -85,13 +96,11 @@ window.onload = function () {
 
     let trailHistory = [];
     let lastPose = { x: 0, y: 0 };
-
     tfClient.subscribe('base_link', (tf) => {
         robotContainer.position.set(tf.translation.x, tf.translation.y, 0.05);
         robotContainer.quaternion.set(tf.rotation.x, tf.rotation.y, tf.rotation.z, tf.rotation.w);
         robotContainer.visible = true;
         safeUI('robot-pose', el => el.innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`);
-
         if (Math.pow(tf.translation.x - lastPose.x, 2) + Math.pow(tf.translation.y - lastPose.y, 2) > 0.01) {
             trailHistory.push(new THREE.Vector3(tf.translation.x, tf.translation.y, 0.02));
             if (trailHistory.length > 100) trailHistory.shift();
@@ -105,14 +114,14 @@ window.onload = function () {
         }
     });
 
-    // 5. RViz Interactive Logic (Drag-to-Orient)
+    // 5. RViz Interaction (PRO DRAG)
     let currentTool = 'none';
     let isDragging = false;
     let dragStartPos = null;
-    let dragCurrentPos = null;
     
-    // Interactive Arrow
-    const interactionArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0), 0.5, 0x00ff00);
+    // Thicker Arrow for visibility
+    const interactionArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0.15), 0.6, 0x00ff00, 0.2, 0.1);
+    interactionArrow.line.material.linewidth = 4;
     interactionArrow.visible = false;
     viewer.scene.add(interactionArrow);
 
@@ -134,29 +143,28 @@ window.onload = function () {
 
     mapCanvas.addEventListener('mousedown', (e) => {
         if (currentTool === 'none') return;
-        
-        // Prevent map from moving when we are using a tool
         e.stopPropagation();
         e.preventDefault();
         
         isDragging = true;
         dragStartPos = getMousePos(e);
-        dragStartPos.z = 0.1;
+        dragStartPos.z = 0.15;
         
         interactionArrow.position.copy(dragStartPos);
         interactionArrow.setDirection(new THREE.Vector3(1, 0, 0));
+        interactionArrow.setLength(0.6);
         interactionArrow.visible = true;
     });
 
     window.addEventListener('mousemove', (e) => {
         if (!isDragging) return;
         e.preventDefault();
-        dragCurrentPos = getMousePos(e);
+        const dragCurrentPos = getMousePos(e);
         const dir = new THREE.Vector3().subVectors(dragCurrentPos, dragStartPos);
-        dir.z = 0; // Keep in XY plane
+        dir.z = 0;
         if (dir.length() > 0.05) {
             interactionArrow.setDirection(dir.normalize());
-            interactionArrow.setLength(Math.max(0.5, dir.length()));
+            interactionArrow.setLength(Math.max(0.6, dir.length()));
         }
     });
 
@@ -165,35 +173,26 @@ window.onload = function () {
         isDragging = false;
         interactionArrow.visible = false;
         
-        const finalPos = dragStartPos;
-        const dir = new THREE.Vector3().subVectors(getMousePos(e), dragStartPos);
+        const endPos = getMousePos(e);
+        const dir = new THREE.Vector3().subVectors(endPos, dragStartPos);
         dir.z = 0;
-        let yaw = 0;
-        if (dir.length() > 0.05) yaw = Math.atan2(dir.y, dir.x);
-        
+        let yaw = Math.atan2(dir.y, dir.x);
+        if (dir.length() < 0.05) yaw = 0;
+
         const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), yaw);
 
         if (currentTool === 'pose') {
             initialPoseTopic.publish(new ROSLIB.Message({
                 header: { frame_id: 'map' },
                 pose: {
-                    pose: {
-                        position: { x: finalPos.x, y: finalPos.y, z: 0 },
-                        orientation: { x: q.x, y: q.y, z: q.z, w: q.w }
-                    },
+                    pose: { position: { x: dragStartPos.x, y: dragStartPos.y, z: 0 }, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } },
                     covariance: [0.25,0,0,0,0,0, 0,0.25,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.06]
                 }
             }));
         } else if (currentTool === 'goal') {
             goalTopic.publish(new ROSLIB.Message({
                 header: { frame_id: 'map' },
-                pose: {
-                    header: { frame_id: 'map' },
-                    pose: {
-                        position: { x: finalPos.x, y: finalPos.y, z: 0 },
-                        orientation: { x: q.x, y: q.y, z: q.z, w: q.w }
-                    }
-                }
+                pose: { header: { frame_id: 'map' }, pose: { position: { x: dragStartPos.x, y: dragStartPos.y, z: 0 }, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } } }
             }));
         }
         setTool('none');
@@ -213,7 +212,6 @@ window.onload = function () {
     const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
     let moveVel = { x: 0, y: 0, r: 0 };
     let activeJoysticks = 0;
-    
     const inputL = document.getElementById('input-linear');
     const inputA = document.getElementById('input-angular');
 
@@ -244,32 +242,27 @@ window.onload = function () {
     } catch(e) { console.error(e); }
 
     function sendStop() { cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } })); }
-
-    setInterval(() => {
-        if (activeJoysticks > 0) {
-            cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: moveVel.x, y: moveVel.y, z: 0 }, angular: { x: 0, y: 0, z: moveVel.r } }));
-        }
-    }, 50);
+    setInterval(() => { if (activeJoysticks > 0) cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: moveVel.x, y: moveVel.y, z: 0 }, angular: { x: 0, y: 0, z: moveVel.r } })); }, 50);
 
     // 7. Video & Services
     const video = document.getElementById('video-feed');
     if (video) video.src = 'http://' + window.location.hostname + ':8080/stream?topic=/usb_cam/image_raw';
-
     safeUI('btn-mirror-video', el => el.onclick = () => video && video.classList.toggle('mirror'));
+    
     safeUI('btn-lock-map', el => el.onclick = () => {
-        const isLocked = el.classList.toggle('btn-active');
-        const controls = viewer.cameraControls || viewer.cameraControl; // Try both standard names
-        if (controls) {
-            controls.enabled = !isLocked;
-            // Some versions use these:
-            controls.userRotate = !isLocked;
-            controls.userPan = !isLocked;
-            controls.userZoom = !isLocked;
+        isViewLocked = !isViewLocked;
+        if (isViewLocked) {
+            lockedCamPos.copy(viewer.camera.position);
+            lockedCamQuat.copy(viewer.camera.quaternion);
+            el.classList.add('btn-active');
+            el.innerText = "解锁视角";
+        } else {
+            el.classList.remove('btn-active');
+            el.innerText = "锁定视角";
         }
-        el.innerText = isLocked ? "解锁视角" : "锁定视角";
     });
+
     safeUI('btn-stop-nav', el => el.onclick = () => {
-        cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } }));
         new ROSLIB.Topic({ ros: ros, name: '/move_base/cancel', messageType: 'actionlib_msgs/GoalID' }).publish(new ROSLIB.Message({}));
     });
 
@@ -288,7 +281,6 @@ window.onload = function () {
             }
         });
     }
-
     safeUI('btn-start-mapping', el => el.onclick = () => {
         new ROSLIB.Service({ ros: ros, name: '/map_manager/start_mapping', serviceType: 'std_srvs/Trigger' }).callService(new ROSLIB.ServiceRequest({}), (res) => { alert(res.message); if(res.success) el.classList.add('btn-primary'); });
     });
