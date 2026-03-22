@@ -17,6 +17,7 @@ add_service_files(
   SaveMap.srv
   LoadMap.srv
   DeleteMap.srv
+  ClearRegion.srv
 )
 
 generate_messages(

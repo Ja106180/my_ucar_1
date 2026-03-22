@@ -117,11 +117,14 @@ window.onload = function () {
         }
     });
 
-    // 5. RViz Interaction (PRO DRAG)
+    // 5. RViz Interaction (PRO DRAG & MAP CLEANUP)
     let currentTool = 'none';
     let isDragging = false;
     let dragStartPos = null;
     
+    let rectMesh = null; // 框选修图的红色半透明网格
+    const clearRegionClient = new ROSLIB.Service({ ros: ros, name: '/map_manager/clear_region', serviceType: 'openclaw_ucar/ClearRegion' });
+
     // Thicker Arrow for visibility
     const interactionArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0.15), 0.6, 0x00ff00, 0.2, 0.1);
     interactionArrow.line.material.linewidth = 4;
@@ -167,6 +170,20 @@ window.onload = function () {
         dragStartPos = pos;
         dragStartPos.z = 0.15;
         
+        if (currentTool === 'clear_noise') {
+            if (!rectMesh) {
+                const geo = new THREE.PlaneGeometry(1, 1);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xff3366, transparent: true, opacity: 0.4, side: THREE.DoubleSide });
+                rectMesh = new THREE.Mesh(geo, mat);
+                rectMesh.position.z = 0.1;
+                viewer.scene.add(rectMesh);
+            }
+            rectMesh.scale.set(0.001, 0.001, 1);
+            rectMesh.position.set(pos.x, pos.y, 0.1);
+            rectMesh.visible = true;
+            return;
+        }
+
         interactionArrow.position.copy(dragStartPos);
         interactionArrow.setDirection(new THREE.Vector3(1, 0, 0));
         interactionArrow.setLength(0.6);
@@ -188,6 +205,15 @@ window.onload = function () {
         const dragCurrentPos = getMousePos(e);
         if (!isFinite(dragCurrentPos.x) || !isFinite(dragCurrentPos.y)) return;
 
+        if (currentTool === 'clear_noise' && rectMesh) {
+            const width = Math.abs(dragCurrentPos.x - dragStartPos.x);
+            const height = Math.abs(dragCurrentPos.y - dragStartPos.y);
+            rectMesh.scale.set(Math.max(width, 0.02), Math.max(height, 0.02), 1);
+            rectMesh.position.x = (dragStartPos.x + dragCurrentPos.x) / 2;
+            rectMesh.position.y = (dragStartPos.y + dragCurrentPos.y) / 2;
+            return;
+        }
+
         const dir = new THREE.Vector3().subVectors(dragCurrentPos, dragStartPos);
         dir.z = 0;
         
@@ -208,6 +234,34 @@ window.onload = function () {
         
         const endPos = getMousePos(e);
         if (!isFinite(endPos.x) || !isFinite(endPos.y)) {
+            if (rectMesh) rectMesh.visible = false;
+            setTool('none');
+            return;
+        }
+
+        if (currentTool === 'clear_noise') {
+            if (rectMesh) rectMesh.visible = false;
+            const mapSelect = document.getElementById('select-maps');
+            const mapName = mapSelect ? mapSelect.value : null;
+            if (!mapName) {
+                alert("请先在左侧选择当前正在使用的地图名称再进行清理！");
+                setTool('none');
+                return;
+            }
+            const x_min = Math.min(dragStartPos.x, endPos.x);
+            const x_max = Math.max(dragStartPos.x, endPos.x);
+            const y_min = Math.min(dragStartPos.y, endPos.y);
+            const y_max = Math.max(dragStartPos.y, endPos.y);
+
+            if (Math.abs(x_max - x_min) < 0.1 || Math.abs(y_max - y_min) < 0.1) {
+                console.log("框选面积太小，忽略清理");
+            } else {
+                console.log(`发送地图区域清除指令：X(${x_min.toFixed(2)}~${x_max.toFixed(2)}) Y(${y_min.toFixed(2)}~${y_max.toFixed(2)})`);
+                const req = new ROSLIB.ServiceRequest({ map_name: mapName, x_min: x_min, y_min: y_min, x_max: x_max, y_max: y_max });
+                clearRegionClient.callService(req, (res) => {
+                    alert("操 作 完 成: \n" + res.message);
+                });
+            }
             setTool('none');
             return;
         }
@@ -247,11 +301,21 @@ window.onload = function () {
         currentTool = tool;
         safeUI('btn-pose-estimate', el => el.classList.toggle('btn-primary', tool === 'pose'));
         safeUI('btn-nav-goal', el => el.classList.toggle('btn-primary', tool === 'goal'));
+        safeUI('btn-clear-noise', el => {
+            if (tool === 'clear_noise') {
+                el.style.backgroundColor = '#ff3366';
+                el.style.color = '#ffffff';
+            } else {
+                el.style.backgroundColor = '';
+                el.style.color = '#ff3366';
+            }
+        });
         updateCameraControls(); // 每次切换工具，就去同步刷新底层相机的锁定状态
     }
 
     safeUI('btn-pose-estimate', el => el.onclick = () => setTool('pose'));
     safeUI('btn-nav-goal', el => el.onclick = () => setTool('goal'));
+    safeUI('btn-clear-noise', el => el.onclick = () => setTool('clear_noise'));
 
     // 6. Dual Joystick
     const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
