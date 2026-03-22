@@ -31,21 +31,19 @@ window.onload = function () {
 
     // 3. Event Management & View Control State
 
-    // 此函数接管底层的 OrbitControls 状态，在启用拖拽工具时暂停操作
-    function updateCameraControls() {
-        if (viewer.cameraControls) {
-            // 如果存在，禁用旋转/平移/缩放能力（锁定或是启用了拖拽工具时）
-            const shouldDisable = (typeof currentTool !== 'undefined' && currentTool !== 'none');
-            viewer.cameraControls.userRotate = !shouldDisable;
-            viewer.cameraControls.userPan = !shouldDisable;
-            viewer.cameraControls.userZoom = !shouldDisable;
-            
-            // 兼容有些版本的 OrbitControls 有 enabled 属性
-            if (viewer.cameraControls.hasOwnProperty('enabled')) {
-                viewer.cameraControls.enabled = !shouldDisable;
-            }
-        }
-    }
+    // 废弃直接修改 OrbitControls 的旧方式，改用原生的顶级透明蒙层来 100% 物理级拦截鼠标事件
+    const toolOverlay = document.createElement('div');
+    toolOverlay.style.position = 'absolute';
+    toolOverlay.style.top = '0';
+    toolOverlay.style.left = '0';
+    toolOverlay.style.width = '100%';
+    toolOverlay.style.height = '100%';
+    toolOverlay.style.zIndex = '9999';
+    toolOverlay.style.display = 'none';
+    toolOverlay.style.cursor = 'crosshair';
+    // 确保 mapCanvas 能完美包裹住这个绝对定位蒙层
+    mapCanvas.style.position = 'relative';
+    mapCanvas.appendChild(toolOverlay);
 
     // 4. RViz Layers
     const grid = new ROS3D.Grid({ num_cells: 20, color: '#222222', lineWidth: 1 });
@@ -151,11 +149,10 @@ window.onload = function () {
         return target;
     }
 
-    // 采用 pointerdown 并在捕获阶段(true)拦截，阻止到底层 OrbitControls
-    mapCanvas.addEventListener('pointerdown', (e) => {
+    // 采用蒙层(toolOverlay)接收所有的点击动作，直接饿死底层的 OrbitControls
+    toolOverlay.addEventListener('pointerdown', (e) => {
         if (currentTool === 'none') return;
         
-        // 核心病根解法：切断底层接收鼠标事件
         e.stopPropagation();
         e.preventDefault();
         
@@ -195,9 +192,9 @@ window.onload = function () {
             interactionArrow.cone.material.color.setHex(0x00ff00);
         }
         interactionArrow.visible = true;
-    }, true);
+    });
 
-    window.addEventListener('pointermove', (e) => {
+    toolOverlay.addEventListener('pointermove', (e) => {
         if (!isDragging) return;
         e.stopPropagation();
         e.preventDefault();
@@ -222,28 +219,28 @@ window.onload = function () {
             interactionArrow.setDirection(dir.normalize());
             interactionArrow.setLength(Math.max(0.6, dir.length()));
         }
-    }, true);
+    });
 
-    window.addEventListener('pointerup', (e) => {
+    toolOverlay.addEventListener('pointerup', (e) => {
         if (!isDragging) return;
         e.stopPropagation();
         e.preventDefault();
         
         isDragging = false;
-        interactionArrow.visible = false;
         
         const endPos = getMousePos(e);
         if (!isFinite(endPos.x) || !isFinite(endPos.y)) {
             if (rectMesh) rectMesh.visible = false;
+            interactionArrow.visible = false;
             setTool('none');
             return;
         }
 
         if (currentTool === 'clear_noise') {
-            if (rectMesh) rectMesh.visible = false;
             const mapSelect = document.getElementById('select-maps');
             const mapName = mapSelect ? mapSelect.value : null;
             if (!mapName) {
+                if (rectMesh) rectMesh.visible = false;
                 alert("请先在左侧选择当前正在使用的地图名称再进行清理！");
                 setTool('none');
                 return;
@@ -255,16 +252,30 @@ window.onload = function () {
 
             if (Math.abs(x_max - x_min) < 0.1 || Math.abs(y_max - y_min) < 0.1) {
                 console.log("框选面积太小，忽略清理");
+                if (rectMesh) rectMesh.visible = false;
+                setTool('none');
             } else {
-                console.log(`发送地图区域清除指令：X(${x_min.toFixed(2)}~${x_max.toFixed(2)}) Y(${y_min.toFixed(2)}~${y_max.toFixed(2)})`);
-                const req = new ROSLIB.ServiceRequest({ map_name: mapName, x_min: x_min, y_min: y_min, x_max: x_max, y_max: y_max });
-                clearRegionClient.callService(req, (res) => {
-                    alert("操 作 完 成: \n" + res.message);
-                });
+                // 增加容错功能：保留红框渲染展示，让用户能够直观看清要删除哪一块后二次确认
+                setTimeout(() => {
+                    const confirmClear = confirm(`警告：即将擦除界面上红色框选的物理区域！\n该操作将直接修改底层地图源文件，且【无法撤销】。\n\n请确认：您确定要擦除框内的信息吗？`);
+                    if (rectMesh) rectMesh.visible = false;
+                    
+                    if (confirmClear) {
+                        console.log(`下发地图清理指令：X(${x_min.toFixed(2)}~${x_max.toFixed(2)}) Y(${y_min.toFixed(2)}~${y_max.toFixed(2)})`);
+                        const req = new ROSLIB.ServiceRequest({ map_name: mapName, x_min: x_min, y_min: y_min, x_max: x_max, y_max: y_max });
+                        clearRegionClient.callService(req, (res) => {
+                            setTimeout(() => alert("执行结果: \n" + res.message), 50);
+                        });
+                    } else {
+                        console.log("用户已取消地图清理操作。");
+                    }
+                    setTool('none'); // 取消后自动退出工具
+                }, 50);
             }
-            setTool('none');
             return;
         }
+
+        interactionArrow.visible = false;
 
         const dir = new THREE.Vector3().subVectors(endPos, dragStartPos);
         dir.z = 0;
@@ -294,7 +305,7 @@ window.onload = function () {
             console.log("-> 已发送 2D 导航目标");
         }
         setTool('none'); // 发完自动归位
-    }, true);
+    });
 
     function setTool(tool) {
         if (currentTool === tool) tool = 'none';
@@ -310,7 +321,13 @@ window.onload = function () {
                 el.style.color = '#ff3366';
             }
         });
-        updateCameraControls(); // 每次切换工具，就去同步刷新底层相机的锁定状态
+
+        // 核心隔离逻辑：只需改变事件拦截蒙层的显示状态，彻底解决底层地图跟着走的问题
+        if (tool !== 'none') {
+            toolOverlay.style.display = 'block';
+        } else {
+            toolOverlay.style.display = 'none';
+        }
     }
 
     safeUI('btn-pose-estimate', el => el.onclick = () => setTool('pose'));
