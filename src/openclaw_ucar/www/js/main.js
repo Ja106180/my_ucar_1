@@ -1,14 +1,7 @@
 window.onload = function () {
-    console.log("RViz-style Dashboard (Extreme Robustness) initializing...");
+    console.log("ROS3D RViz Dashboard initializing...");
 
-    // 0. Global Error Notification (Helpful for debugging on Tablet)
-    window.onerror = function(msg, url, line) {
-        // alert("脚本运行出错: " + msg + "\n行号: " + line);
-        console.error("JS Error:", msg, "at", line);
-        return false;
-    };
-
-    // Helper for safe element access
+    // 0. Robustness Helpers
     function safeUI(id, action) {
         const el = document.getElementById(id);
         if (el) action(el);
@@ -20,149 +13,177 @@ window.onload = function () {
     ros.on('connection', () => {
         console.log('Connected to ROS.');
         safeUI('conn-status', el => { el.innerText = '在线'; el.className = 'status-badge online'; });
-        try { updateMapList(); } catch(e) { console.error(e); }
+        updateMapList();
     });
 
     ros.on('error', (err) => {
-        console.warn('ROS Connection Error:', err);
         safeUI('conn-status', el => { el.innerText = '连接错误'; el.className = 'status-badge offline'; });
     });
 
     ros.on('close', () => {
-        console.log('Connection closed.');
         safeUI('conn-status', el => { el.innerText = '离线'; el.className = 'status-badge offline'; });
     });
 
-    // 2. Map Viewer & Grid
-    let viewer = null;
-    try {
-        const mapCanvas = document.getElementById('map-canvas');
-        if (mapCanvas) {
-            viewer = new ROS2D.Viewer({
-                divID: 'map-canvas',
-                width: mapCanvas.offsetWidth,
-                height: mapCanvas.offsetHeight,
-                background: '#1a1a1a'
-            });
+    // 2. ROS3D Viewer (RViz WebGL Engine)
+    const mapCanvas = document.getElementById('map-canvas');
+    const viewer = new ROS3D.Viewer({
+        divID: 'map-canvas',
+        width: mapCanvas.offsetWidth,
+        height: mapCanvas.offsetHeight,
+        antialias: true,
+        background: '#111111',
+        cameraPose: { x: 0, y: 0, z: 15 }, // Top-down start
+        displayTips: false
+    });
 
-            window.addEventListener('resize', () => {
-                viewer.width = mapCanvas.offsetWidth;
-                viewer.height = mapCanvas.offsetHeight;
-            });
+    window.addEventListener('resize', () => {
+        viewer.resize(mapCanvas.offsetWidth, mapCanvas.offsetHeight);
+    });
 
-            const gridClient = new ROS2D.OccupancyGridClient({
-                ros: ros,
-                rootObject: viewer.scene,
-                continuous: true
-            });
+    // 3. RViz Visual Elements
+    // Grid (Standard RViz floor)
+    const grid = new ROS3D.Grid({
+        num_cells: 20,
+        color: '#222222',
+        lineWidth: 1
+    });
+    viewer.addObject(grid);
 
-            gridClient.on('change', () => {
-                viewer.scaleToDimensions(gridClient.currentGrid.width, gridClient.currentGrid.height);
-                viewer.shift(gridClient.currentGrid.pose.position.x, gridClient.currentGrid.pose.position.y);
-            });
-        }
-    } catch(e) { console.error("Map Viewer Init Failed:", e); }
+    // TF Client
+    const tfClient = new ROSLIB.TFClient({
+        ros: ros,
+        angularThres: 0.01,
+        transThres: 0.01,
+        rate: 5.0,
+        fixedFrame: 'map'
+    });
 
-    // 3. TF tracking & Robot Representation
-    try {
-        if (viewer && typeof ROSLIB.TFClient !== 'undefined') {
-            const tfClient = new ROSLIB.TFClient({
-                ros: ros,
-                fixedFrame: 'map',
-                angularThres: 0.01,
-                transThres: 0.01,
-                rate: 5.0
-            });
+    // Occupancy Grid (Map)
+    const gridClient = new ROS3D.OccupancyGridClient({
+        ros: ros,
+        tfClient: tfClient,
+        rootObject: viewer.scene,
+        continuous: true,
+        color: { r: 255, g: 255, b: 255, a: 1.0 }, // RViz standard look
+        opacity: 0.8
+    });
 
-            const carWidth = 0.22;  
-            const carLength = 0.25; 
-            const robotContainer = new createjs.Container();
-            
-            // Body
-            const robotBody = new createjs.Shape();
-            robotBody.graphics.beginFill("rgba(0, 255, 204, 0.4)")
-                              .beginStroke("#00ffcc")
-                              .setStrokeStyle(0.02)
-                              .drawRect(-carLength/2, -carWidth/2, carLength, carWidth);
-            
-            // Heading
-            const robotHeading = new ROS2D.NavigationArrow({
-                size: 0.15,
-                strokeSize: 0.02,
-                fillColor: createjs.Graphics.getRGB(0, 255, 255, 1),
-                pulse: false
-            });
-            
-            robotContainer.addChild(robotBody);
-            robotContainer.addChild(robotHeading);
-            robotContainer.visible = false;
-            viewer.scene.addChild(robotContainer);
+    // Laser Scan (Real-time Lidar Points) - THE RVIZ LOOK
+    const laserClient = new ROS3D.LaserScan({
+        ros: ros,
+        tfClient: tfClient,
+        rootObject: viewer.scene,
+        topic: '/scan',
+        material: { size: 0.1, color: 0xff3366 } // Glowing red dots
+    });
 
-            tfClient.subscribe('base_link', (tf) => {
-                robotContainer.x = tf.translation.x;
-                robotContainer.y = -tf.translation.y;
-                robotContainer.rotation = viewer.scene.rosQuaternionToGlobalTheta(tf.rotation);
-                robotContainer.visible = true;
-                safeUI('robot-pose', el => el.innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`);
-            });
-        }
-    } catch(e) { console.warn("Robot Viz Init Failed (likely missing TF or Map):", e); }
+    // 4. Robot Representation (3D Cyan Box)
+    const robotBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.25, 0.22, 0.1),
+        new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.6 })
+    );
+    const boxEdges = new THREE.EdgesGeometry(robotBox.geometry);
+    const boxLines = new THREE.LineSegments(boxEdges, new THREE.LineBasicMaterial({ color: 0x00ffcc }));
+    
+    // Add a heading arrow (3D)
+    const arrow = new THREE.ArrowHelper(
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(0, 0, 0.06),
+        0.15,
+        0x00ffff
+    );
 
-    // 4. Interactive Tools
-    let currentTool = 'none';
-    let navGoalClient = null;
+    const robotContainer = new THREE.Object3D();
+    robotContainer.add(robotBox);
+    robotContainer.add(boxLines);
+    robotContainer.add(arrow);
+    robotContainer.visible = false;
+    viewer.scene.add(robotContainer);
 
-    try {
-        if (viewer && typeof NAV2D !== 'undefined') {
-            navGoalClient = new NAV2D.OccupancyGridClientNav({
-                ros: ros,
-                rootObject: viewer.scene,
-                viewer: viewer,
-                serverName: '/move_base',
-                withOrientation: true
-            });
-        }
-    } catch(e) { console.error("Nav2D tools failed:", e); }
+    // Subscribe to robot pose via TF
+    tfClient.subscribe('base_link', (tf) => {
+        robotContainer.position.set(tf.translation.x, tf.translation.y, 0.05);
+        robotContainer.quaternion.set(tf.rotation.x, tf.rotation.y, tf.rotation.z, tf.rotation.w);
+        robotContainer.visible = true;
+        safeUI('robot-pose', el => el.innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`);
+    });
 
+    // 5. Interactive Navigation Tools
     const initialPoseTopic = new ROSLIB.Topic({
         ros: ros,
         name: '/initialpose',
         messageType: 'geometry_msgs/PoseWithCovarianceStamped'
     });
 
-    function onPoseClick(event) {
-        const pos = viewer.scene.globalToRos(event.stageX, event.stageY);
-        const poseMsg = new ROSLIB.Message({
-            header: { frame_id: 'map' },
-            pose: {
+    const moveBaseGoal = new ROSLIB.Topic({
+        ros: ros,
+        name: '/move_base_simple/goal',
+        messageType: 'geometry_msgs/PoseStamped'
+    });
+
+    let currentTool = 'none';
+    
+    // Manual click-to-nav implementation for ROS3D
+    function handleMapClick(event) {
+        if (currentTool === 'none') return;
+
+        // ROS3D coordinates are already in World space
+        const intersects = viewer.selectableObjects.children.filter(o => o.name === 'map');
+        // Note: For simplicity, we use a simple floor intersection or just the viewer's built-in tools if available
+        // But ROS3DJS selection is tricky. We'll use a direct Ground Plane for selection.
+        
+        const mouse = new THREE.Vector2();
+        mouse.x = (event.layerX / mapCanvas.offsetWidth) * 2 - 1;
+        mouse.y = -(event.layerY / mapCanvas.offsetHeight) * 2 + 1;
+
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(mouse, viewer.camera);
+        
+        // Raycast against Z=0 plane
+        const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        const target = new THREE.Vector3();
+        raycaster.ray.intersectPlane(planeZ, target);
+
+        if (currentTool === 'pose') {
+            const msg = new ROSLIB.Message({
+                header: { frame_id: 'map' },
                 pose: {
-                    position: { x: pos.x, y: pos.y, z: 0 },
+                    pose: {
+                        position: { x: target.x, y: target.y, z: 0 },
+                        orientation: { x: 0, y: 0, z: 0, w: 1 }
+                    },
+                    covariance: [0.25, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.06]
+                }
+            });
+            initialPoseTopic.publish(msg);
+            alert("初始位姿已发送！");
+        } else if (currentTool === 'goal') {
+            const msg = new ROSLIB.Message({
+                header: { frame_id: 'map' },
+                pose: {
+                    position: { x: target.x, y: target.y, z: 0 },
                     orientation: { x: 0, y: 0, z: 0, w: 1 }
-                },
-                covariance: [0.25, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.06]
-            }
-        });
-        initialPoseTopic.publish(poseMsg);
-        alert("初始位姿已发送！");
+                }
+            });
+            moveBaseGoal.publish(msg);
+            alert("导航目标已发送！");
+        }
         setTool('none');
     }
+
+    mapCanvas.addEventListener('mousedown', handleMapClick);
 
     function setTool(tool) {
         if (currentTool === tool) tool = 'none';
         currentTool = tool;
         safeUI('btn-pose-estimate', el => el.classList.toggle('btn-primary', tool === 'pose'));
         safeUI('btn-nav-goal', el => el.classList.toggle('btn-primary', tool === 'goal'));
-        
-        if (viewer) {
-            if (tool === 'pose') viewer.scene.addEventListener('stagemousedown', onPoseClick);
-            else viewer.scene.removeEventListener('stagemousedown', onPoseClick);
-        }
     }
 
     safeUI('btn-pose-estimate', el => el.onclick = () => setTool('pose'));
     safeUI('btn-nav-goal', el => el.onclick = () => setTool('goal'));
 
-    // 5. Dual Joystick & Speed Control
+    // 6. Dual Joystick & Speed Control (Kept from Previous)
     const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
     let moveVel = { x: 0, y: 0, r: 0 };
     let activeJoysticks = 0;
@@ -172,22 +193,20 @@ window.onload = function () {
 
     try {
         const leftZone = document.getElementById('joystick-left');
-        if (leftZone && typeof nipplejs !== 'undefined') {
+        if (leftZone) {
             const managerL = nipplejs.create({ zone: leftZone, mode: 'static', position: { left: '50%', top: '50%' }, color: '#00ffcc' });
             managerL.on('move', (evt, data) => {
                 const dist = Math.min(data.distance / 75, 1.0);
                 const max = (inputL ? parseFloat(inputL.value) : 0.2) || 0.2;
-                // ROS: x = forward, y = left
-                // NippleJS: 0 rad = right, PI/2 = up
-                moveVel.x = Math.sin(data.angle.radian) * dist * max; // Up+ -> x+
-                moveVel.y = -Math.cos(data.angle.radian) * dist * max; // Left+ -> y+
+                moveVel.x = Math.sin(data.angle.radian) * dist * max;
+                moveVel.y = -Math.cos(data.angle.radian) * dist * max;
             });
             managerL.on('start', () => activeJoysticks++);
             managerL.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) { moveVel.x = 0; moveVel.y = 0; } });
         }
 
         const rightZone = document.getElementById('joystick-right');
-        if (rightZone && typeof nipplejs !== 'undefined') {
+        if (rightZone) {
             const managerR = nipplejs.create({ zone: rightZone, mode: 'static', position: { left: '50%', top: '50%' }, color: '#ff3366' });
             managerR.on('move', (evt, data) => {
                 const dist = Math.min(data.distance / 75, 1.0);
@@ -197,7 +216,7 @@ window.onload = function () {
             managerR.on('start', () => activeJoysticks++);
             managerR.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) moveVel.r = 0; });
         }
-    } catch(e) { console.error("Joystick Init Failed:", e); }
+    } catch(e) { console.error("Joystick error:", e); }
 
     setInterval(() => {
         if (activeJoysticks > 0) {
@@ -208,7 +227,7 @@ window.onload = function () {
         }
     }, 50);
 
-    // 6. Camera & Buttons
+    // 7. Video & Services
     const video = document.getElementById('video-feed');
     if (video) video.src = 'http://' + window.location.hostname + ':8080/stream?topic=/usb_cam/image_raw';
 
@@ -221,49 +240,32 @@ window.onload = function () {
         new ROSLIB.Topic({ ros: ros, name: '/move_base/cancel', messageType: 'actionlib_msgs/GoalID' }).publish(new ROSLIB.Message({}));
     });
 
-    // 7. Map Services
+    // 8. Map Management
     function updateMapList() {
-        try {
-            const listSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/list_maps', serviceType: 'openclaw_ucar/ListMaps' });
-            listSrv.callService(new ROSLIB.ServiceRequest({}), (res) => {
-                if (res.success) {
-                    safeUI('select-maps', select => {
-                        select.innerHTML = '<option value="">-- 请选择 --</option>';
-                        res.maps.forEach(m => {
-                            const opt = document.createElement('option');
-                            opt.value = m; opt.innerText = m;
-                            select.appendChild(opt);
-                        });
+        const listSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/list_maps', serviceType: 'openclaw_ucar/ListMaps' });
+        listSrv.callService(new ROSLIB.ServiceRequest({}), (res) => {
+            if (res.success) {
+                safeUI('select-maps', select => {
+                    select.innerHTML = '<option value="">-- 请选择 --</option>';
+                    res.maps.forEach(m => {
+                        const opt = document.createElement('option');
+                        opt.value = m; opt.innerText = m;
+                        select.appendChild(opt);
                     });
-                }
-            });
-        } catch(e) { console.error("Map list update failed:", e); }
+                });
+            }
+        });
     }
 
     safeUI('btn-start-mapping', el => el.onclick = () => {
-        new ROSLIB.Service({ ros: ros, name: '/map_manager/start_mapping', serviceType: 'std_srvs/Trigger' }).callService(new ROSLIB.ServiceRequest({}), (res) => {
-            alert(res.message);
-            if (res.success) el.classList.add('btn-primary');
-        });
+        new ROSLIB.Service({ ros: ros, name: '/map_manager/start_mapping', serviceType: 'std_srvs/Trigger' }).callService(new ROSLIB.ServiceRequest({}), (res) => { alert(res.message); if(res.success) el.classList.add('btn-primary'); });
     });
-
     safeUI('btn-save-map', el => el.onclick = () => {
         const name = prompt("请输入地图名称：", "map_" + new Date().getHours() + new Date().getMinutes());
-        if (name) {
-            new ROSLIB.Service({ ros: ros, name: '/map_manager/save_map', serviceType: 'openclaw_ucar/SaveMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => {
-                alert(res.message);
-                updateMapList();
-            });
-        }
+        if (name) new ROSLIB.Service({ ros: ros, name: '/map_manager/save_map', serviceType: 'openclaw_ucar/SaveMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => { alert(res.message); updateMapList(); });
     });
-
     safeUI('btn-load-map', el => el.onclick = () => {
         const name = document.getElementById('select-maps').value;
-        if (name) {
-            new ROSLIB.Service({ ros: ros, name: '/map_manager/load_map', serviceType: 'openclaw_ucar/LoadMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => {
-                alert(res.message);
-                safeUI('btn-start-mapping', b => b.classList.remove('btn-primary'));
-            });
-        }
+        if (name) new ROSLIB.Service({ ros: ros, name: '/map_manager/load_map', serviceType: 'openclaw_ucar/LoadMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => { alert(res.message); safeUI('btn-start-mapping', b => b.classList.remove('btn-primary')); });
     });
 };
