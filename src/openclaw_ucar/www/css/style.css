@@ -200,11 +200,15 @@ input[type="number"]:focus { border-color: var(--accent-color); outline: none; }
     color: #fff;
     cursor: pointer;
     font-size: 0.85rem;
-    transition: 0.2s;
+    transition: all 0.2s ease;
+    font-weight: 500;
 }
 .btn:hover { background: #30363d; }
-.btn-danger { background: var(--danger-color); }
-.btn-primary { background: var(--accent-color); color: #0d1117; font-weight: bold; }
+.btn-danger { background: rgba(255, 51, 102, 0.4); color: #fff; border: 1px solid rgba(255, 51, 102, 0.6); }
+.btn-danger:hover { background: rgba(255, 51, 102, 0.8); box-shadow: 0 0 15px rgba(255, 51, 102, 0.4); }
+
+.btn-active { background: #00ffcc !important; color: #111 !important; border: 1px solid #00ffcc !important; box-shadow: 0 0 15px #00ffcc88; }
+.btn-primary { background: #00ffcc33; color: #00ffcc; border: 1px solid #00ffcc; font-weight: bold; }
 
 .map-mgmt-panel .btn, .tool-panel .btn {
     flex: 1;

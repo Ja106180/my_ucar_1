@@ -142,9 +142,6 @@ window.onload = function () {
         interactionArrow.position.copy(dragStartPos);
         interactionArrow.setDirection(new THREE.Vector3(1, 0, 0));
         interactionArrow.visible = true;
-
-        // Disable viewer controls so camera doesn't move while dragging arrow
-        if (viewer.cameraControls) viewer.cameraControls.enabled = false;
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -162,9 +159,6 @@ window.onload = function () {
         if (!isDragging) return;
         isDragging = false;
         interactionArrow.visible = false;
-        
-        // RE-ENABLE camera controls
-        if (viewer.cameraControls) viewer.cameraControls.enabled = true;
         
         const finalPos = dragStartPos;
         const dir = new THREE.Vector3().subVectors(getMousePos(e), dragStartPos);
@@ -257,6 +251,11 @@ window.onload = function () {
     if (video) video.src = 'http://' + window.location.hostname + ':8080/stream?topic=/usb_cam/image_raw';
 
     safeUI('btn-mirror-video', el => el.onclick = () => video && video.classList.toggle('mirror'));
+    safeUI('btn-lock-map', el => el.onclick = () => {
+        const isLocked = el.classList.toggle('btn-active');
+        if (viewer.cameraControls) viewer.cameraControls.enabled = !isLocked;
+        el.innerText = isLocked ? "解锁视角" : "锁定视角";
+    });
     safeUI('btn-stop-nav', el => el.onclick = () => {
         cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } }));
         new ROSLIB.Topic({ ros: ros, name: '/move_base/cancel', messageType: 'actionlib_msgs/GoalID' }).publish(new ROSLIB.Message({}));
