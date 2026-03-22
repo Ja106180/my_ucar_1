@@ -78,11 +78,12 @@ class MapManager:
             if self.map_server_process:
                 self.map_server_process.send_signal(signal.SIGINT)
             
-            rospy.loginfo("Loading map: %s", map_path)
-            # Start map server and navigation (assuming navigation include handles the server or we run it here)
-            # For simplicity, we just start the map_server node
-            self.map_server_process = subprocess.Popen(["rosrun", "map_server", "map_server", map_path])
-            return LoadMapResponse(success=True, message="Map loaded.")
+            rospy.loginfo("Loading map & starting navigation: %s", map_path)
+            # Start map server and navigation stack (AMCL + Move Base)
+            # We use roslaunch to start the custom dynamic navigation file
+            cmd = ["roslaunch", "openclaw_ucar", "navigation_dynamic.launch", "map_file:=" + map_path]
+            self.map_server_process = subprocess.Popen(cmd)
+            return LoadMapResponse(success=True, message="Map loaded and Navigation started.")
         except Exception as e:
             return LoadMapResponse(success=False, message=str(e))
 
