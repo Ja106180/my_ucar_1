@@ -30,13 +30,12 @@ window.onload = function () {
     window.addEventListener('resize', () => viewer.resize(mapCanvas.offsetWidth, mapCanvas.offsetHeight));
 
     // 3. Event Management & View Control State
-    let isViewLocked = false;
 
-    // 此函数接管底层的 OrbitControls 状态，真正地优雅锁定或暂停操作
+    // 此函数接管底层的 OrbitControls 状态，在启用拖拽工具时暂停操作
     function updateCameraControls() {
         if (viewer.cameraControls) {
             // 如果存在，禁用旋转/平移/缩放能力（锁定或是启用了拖拽工具时）
-            const shouldDisable = isViewLocked || (typeof currentTool !== 'undefined' && currentTool !== 'none');
+            const shouldDisable = (typeof currentTool !== 'undefined' && currentTool !== 'none');
             viewer.cameraControls.userRotate = !shouldDisable;
             viewer.cameraControls.userPan = !shouldDisable;
             viewer.cameraControls.userZoom = !shouldDisable;
@@ -134,13 +133,17 @@ window.onload = function () {
 
     function getMousePos(event) {
         const rect = mapCanvas.getBoundingClientRect();
+        // 兼容 TouchEvent 和 MouseEvent/PointerEvent，防止算出 undefined 导致 NaN 崩溃
+        const clientX = event.clientX !== undefined ? event.clientX : (event.touches && event.touches.length > 0 ? event.touches[0].clientX : 0);
+        const clientY = event.clientY !== undefined ? event.clientY : (event.touches && event.touches.length > 0 ? event.touches[0].clientY : 0);
+
         const mouse = new THREE.Vector2(
-            ((event.clientX - rect.left) / mapCanvas.offsetWidth) * 2 - 1,
-            -((event.clientY - rect.top) / mapCanvas.offsetHeight) * 2 + 1
+            ((clientX - rect.left) / mapCanvas.offsetWidth) * 2 - 1,
+            -((clientY - rect.top) / mapCanvas.offsetHeight) * 2 + 1
         );
         const raycaster = new THREE.Raycaster();
         raycaster.setFromCamera(mouse, viewer.camera);
-        const target = new THREE.Vector3();
+        const target = new THREE.Vector3(NaN, NaN, NaN); // 默认填入 NaN 以便外围拦截毒药坐标
         raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), target);
         return target;
     }
@@ -153,8 +156,15 @@ window.onload = function () {
         e.stopPropagation();
         e.preventDefault();
         
+        const pos = getMousePos(e);
+        // 毒药拦截：如果是无效坐标，直接放弃，绝不污染 3D 渲染器导致黑屏！
+        if (isNaN(pos.x) || isNaN(pos.y)) {
+            console.warn("未有效点击到地图平面内，拦截防止崩溃。");
+            return;
+        }
+
         isDragging = true;
-        dragStartPos = getMousePos(e);
+        dragStartPos = pos;
         dragStartPos.z = 0.15;
         
         interactionArrow.position.copy(dragStartPos);
@@ -171,6 +181,8 @@ window.onload = function () {
         e.preventDefault();
 
         const dragCurrentPos = getMousePos(e);
+        if (isNaN(dragCurrentPos.x) || isNaN(dragCurrentPos.y)) return;
+
         const dir = new THREE.Vector3().subVectors(dragCurrentPos, dragStartPos);
         dir.z = 0;
         
@@ -190,6 +202,11 @@ window.onload = function () {
         interactionArrow.visible = false;
         
         const endPos = getMousePos(e);
+        if (isNaN(endPos.x) || isNaN(endPos.y)) {
+            setTool('none');
+            return; // 说明最终释放点越界或获取失败，安全放弃
+        }
+
         const dir = new THREE.Vector3().subVectors(endPos, dragStartPos);
         dir.z = 0;
         let yaw = Math.atan2(dir.y, dir.x);
@@ -268,18 +285,6 @@ window.onload = function () {
     if (video) video.src = 'http://' + window.location.hostname + ':8080/stream?topic=/usb_cam/image_raw';
     safeUI('btn-mirror-video', el => el.onclick = () => video && video.classList.toggle('mirror'));
     
-    safeUI('btn-lock-map', el => el.onclick = () => {
-        isViewLocked = !isViewLocked;
-        updateCameraControls(); // 真正优雅地切换底层控制器响应
-        if (isViewLocked) {
-            el.classList.add('btn-active');
-            el.innerText = "解锁视角";
-        } else {
-            el.classList.remove('btn-active');
-            el.innerText = "锁定视角";
-        }
-    });
-
     safeUI('btn-stop-nav', el => el.onclick = () => {
         new ROSLIB.Topic({ ros: ros, name: '/move_base/cancel', messageType: 'actionlib_msgs/GoalID' }).publish(new ROSLIB.Message({}));
     });
