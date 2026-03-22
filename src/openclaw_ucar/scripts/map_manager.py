@@ -6,7 +6,7 @@ import os
 import subprocess
 import signal
 from std_srvs.srv import Trigger, TriggerResponse
-from openclaw_ucar.srv import SaveMap, SaveMapResponse, ListMaps, ListMapsResponse, LoadMap, LoadMapResponse
+from openclaw_ucar.srv import SaveMap, SaveMapResponse, ListMaps, ListMapsResponse, LoadMap, LoadMapResponse, DeleteMap, DeleteMapResponse
 
 class MapManager:
     def __init__(self):
@@ -26,6 +26,7 @@ class MapManager:
         rospy.Service('~save_map', SaveMap, self.handle_save_map)
         rospy.Service('~start_mapping', Trigger, self.handle_start_mapping)
         rospy.Service('~load_map', LoadMap, self.handle_load_map)
+        rospy.Service('~delete_map', DeleteMap, self.handle_delete_map)
         
         rospy.loginfo("Map Manager started. Directory: %s", self.maps_dir)
         rospy.spin()
@@ -86,6 +87,18 @@ class MapManager:
             return LoadMapResponse(success=True, message="Map loaded and Navigation started.")
         except Exception as e:
             return LoadMapResponse(success=False, message=str(e))
+
+    def handle_delete_map(self, req):
+        yaml_path = os.path.join(self.maps_dir, req.map_name + ".yaml")
+        pgm_path = os.path.join(self.maps_dir, req.map_name + ".pgm")
+        rospy.loginfo("Deleting map: %s", req.map_name)
+        
+        try:
+            if os.path.exists(yaml_path): os.remove(yaml_path)
+            if os.path.exists(pgm_path): os.remove(pgm_path)
+            return DeleteMapResponse(success=True, message="Map deleted.")
+        except Exception as e:
+            return DeleteMapResponse(success=False, message=str(e))
 
 if __name__ == '__main__':
     try:

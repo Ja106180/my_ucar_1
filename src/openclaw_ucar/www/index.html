@@ -50,7 +50,10 @@
                     <select id="select-maps">
                         <option value="">-- 请选择 --</option>
                     </select>
-                    <button id="btn-load-map" class="btn">加载地图</button>
+                    <div style="display: flex; gap: 5px; margin-top: 5px; width: 100%;">
+                        <button id="btn-load-map" class="btn btn-primary" style="flex: 2;">加载地图</button>
+                        <button id="btn-delete-map" class="btn btn-danger" style="flex: 1;">删除</button>
+                    </div>
                 </div>
             </div>
 
@@ -96,7 +99,6 @@
             <div class="map-overlay">
                 <div class="map-tools">
                     <button id="btn-mirror-video" class="btn">镜像画面</button>
-                    <button id="btn-clear-costmap" class="btn">清理代价地图</button>
                     <button id="btn-stop-nav" class="btn btn-danger">紧急停止</button>
                 </div>
             </div>
