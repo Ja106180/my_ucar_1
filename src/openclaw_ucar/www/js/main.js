@@ -41,6 +41,8 @@ window.onload = function () {
     toolOverlay.style.zIndex = '9999';
     toolOverlay.style.display = 'none';
     toolOverlay.style.cursor = 'crosshair';
+    // 根治绝招：告诉浏览器禁止原生滚动行为，确保所有的手指拖拽信号全数传递给 JS，不再发生“中途断联瘫痪”导致画完没反应卡在屏幕上
+    toolOverlay.style.touchAction = 'none';
     // 确保 mapCanvas 能完美包裹住这个绝对定位蒙层
     mapCanvas.style.position = 'relative';
     mapCanvas.appendChild(toolOverlay);
@@ -155,6 +157,8 @@ window.onload = function () {
         
         e.stopPropagation();
         e.preventDefault();
+        // 绑定指针，即便手掌滑动过快出了屏幕，也能稳定触回发 pointerup / pointercancel
+        if (toolOverlay.setPointerCapture) toolOverlay.setPointerCapture(e.pointerId);
         
         const pos = getMousePos(e);
         // 全面毒药拦截：防止 NaN 或 Infinity（比如除0）坐标，这会导致后端序列化 null 使整个连接崩溃断开
@@ -255,22 +259,57 @@ window.onload = function () {
                 if (rectMesh) rectMesh.visible = false;
                 setTool('none');
             } else {
-                // 增加容错功能：保留红框渲染展示，让用户能够直观看清要删除哪一块后二次确认
-                setTimeout(() => {
-                    const confirmClear = confirm(`警告：即将擦除界面上红色框选的物理区域！\n该操作将直接修改底层地图源文件，且【无法撤销】。\n\n请确认：您确定要擦除框内的信息吗？`);
+                // 定制原生 DOM 弹窗：绕过某些平板/工控机系统屏幕对自带 confirm 弹窗的屏蔽（自带被屏蔽的话就成了直接保存了）
+                const box = document.createElement('div');
+                box.style.position = 'fixed';
+                box.style.top = '50%';
+                box.style.left = '50%';
+                box.style.transform = 'translate(-50%, -50%)';
+                box.style.background = '#222';
+                box.style.border = '2px solid #ff3366';
+                box.style.padding = '25px';
+                box.style.zIndex = '100000';
+                box.style.color = '#fff';
+                box.style.borderRadius = '10px';
+                box.style.boxShadow = '0 0 20px rgba(0,0,0,0.8)';
+                box.style.minWidth = '300px';
+                box.style.textAlign = 'center';
+                
+                box.innerHTML = `
+                    <h3 style="color:#ff3366; margin-top:0;">⚠️ 地图修编确认</h3>
+                    <p style="font-size:16px;">您即将永久擦除红色框选的这一块区域信息！<br/>操作不可逆，请确认是否继续？</p>
+                    <div style="display:flex; justify-content:space-around; margin-top:25px;">
+                        <button id="btn-cancel-clear" class="btn" style="flex:1; margin-right:10px;">点错了取消</button>
+                        <button id="btn-confirm-clear" class="btn btn-danger" style="flex:1; margin-left:10px;">马上清除</button>
+                    </div>
+                `;
+                document.body.appendChild(box);
+
+                document.getElementById('btn-cancel-clear').onclick = () => {
+                    document.body.removeChild(box);
+                    if (rectMesh) rectMesh.visible = false;
+                    setTool('none');
+                };
+
+                document.getElementById('btn-confirm-clear').onclick = () => {
+                    document.body.removeChild(box);
                     if (rectMesh) rectMesh.visible = false;
                     
-                    if (confirmClear) {
-                        console.log(`下发地图清理指令：X(${x_min.toFixed(2)}~${x_max.toFixed(2)}) Y(${y_min.toFixed(2)}~${y_max.toFixed(2)})`);
-                        const req = new ROSLIB.ServiceRequest({ map_name: mapName, x_min: x_min, y_min: y_min, x_max: x_max, y_max: y_max });
-                        clearRegionClient.callService(req, (res) => {
-                            setTimeout(() => alert("执行结果: \n" + res.message), 50);
-                        });
-                    } else {
-                        console.log("用户已取消地图清理操作。");
-                    }
-                    setTool('none'); // 取消后自动退出工具
-                }, 50);
+                    console.log(`下发地图清理指令：X(${x_min.toFixed(2)}~${x_max.toFixed(2)}) Y(${y_min.toFixed(2)}~${y_max.toFixed(2)})`);
+                    const req = new ROSLIB.ServiceRequest({ map_name: mapName, x_min: x_min, y_min: y_min, x_max: x_max, y_max: y_max });
+                    clearRegionClient.callService(req, (res) => {
+                        // 使用悬浮气泡替换原生 Alert
+                        const tip = document.createElement('div');
+                        tip.innerText = "执行结果: \n" + res.message;
+                        tip.style.position = 'fixed';
+                        tip.style.top = '10%'; tip.style.left = '50%'; tip.style.transform = 'translateX(-50%)';
+                        tip.style.background = '#4caf50'; tip.style.color = '#fff';
+                        tip.style.padding = '10px 20px'; tip.style.borderRadius = '5px'; tip.style.zIndex='100000';
+                        document.body.appendChild(tip);
+                        setTimeout(() => document.body.removeChild(tip), 3000);
+                    });
+                    setTool('none');
+                };
             }
             return;
         }
@@ -305,6 +344,15 @@ window.onload = function () {
             console.log("-> 已发送 2D 导航目标");
         }
         setTool('none'); // 发完自动归位
+    });
+
+    // 保底机制：手指滑出范围或者被系统异常中断抓走拖拽信号时，主动取消，绝不让工具卡在屏幕上
+    toolOverlay.addEventListener('pointercancel', (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        if (rectMesh) rectMesh.visible = false;
+        interactionArrow.visible = false;
+        setTool('none');
     });
 
     function setTool(tool) {
