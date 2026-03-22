@@ -136,28 +136,39 @@ window.onload = function () {
         if (currentTool === 'none') return;
         isDragging = true;
         dragStartPos = getMousePos(e);
+        // Lift slightly to be on top of map
+        dragStartPos.z = 0.1;
+        
         interactionArrow.position.copy(dragStartPos);
         interactionArrow.setDirection(new THREE.Vector3(1, 0, 0));
         interactionArrow.visible = true;
+
+        // Disable viewer controls so camera doesn't move while dragging arrow
+        if (viewer.cameraControls) viewer.cameraControls.enabled = false;
     });
 
-    mapCanvas.addEventListener('mousemove', (e) => {
+    window.addEventListener('mousemove', (e) => {
         if (!isDragging) return;
         dragCurrentPos = getMousePos(e);
         const dir = new THREE.Vector3().subVectors(dragCurrentPos, dragStartPos);
+        dir.z = 0; // Keep in XY plane
         if (dir.length() > 0.05) {
             interactionArrow.setDirection(dir.normalize());
             interactionArrow.setLength(Math.max(0.5, dir.length()));
         }
     });
 
-    mapCanvas.addEventListener('mouseup', (e) => {
+    window.addEventListener('mouseup', (e) => {
         if (!isDragging) return;
         isDragging = false;
         interactionArrow.visible = false;
         
+        // RE-ENABLE camera controls
+        if (viewer.cameraControls) viewer.cameraControls.enabled = true;
+        
         const finalPos = dragStartPos;
         const dir = new THREE.Vector3().subVectors(getMousePos(e), dragStartPos);
+        dir.z = 0;
         let yaw = 0;
         if (dir.length() > 0.05) yaw = Math.atan2(dir.y, dir.x);
         
