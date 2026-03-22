@@ -177,8 +177,10 @@ window.onload = function () {
             managerL.on('move', (evt, data) => {
                 const dist = Math.min(data.distance / 75, 1.0);
                 const max = (inputL ? parseFloat(inputL.value) : 0.2) || 0.2;
-                moveVel.x = Math.cos(data.angle.radian) * dist * max;
-                moveVel.y = Math.sin(data.angle.radian) * dist * max;
+                // ROS: x = forward, y = left
+                // NippleJS: 0 rad = right, PI/2 = up
+                moveVel.x = Math.sin(data.angle.radian) * dist * max; // Up+ -> x+
+                moveVel.y = -Math.cos(data.angle.radian) * dist * max; // Left+ -> y+
             });
             managerL.on('start', () => activeJoysticks++);
             managerL.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) { moveVel.x = 0; moveVel.y = 0; } });
