@@ -134,9 +134,13 @@ window.onload = function () {
 
     mapCanvas.addEventListener('mousedown', (e) => {
         if (currentTool === 'none') return;
+        
+        // Prevent map from moving when we are using a tool
+        e.stopPropagation();
+        e.preventDefault();
+        
         isDragging = true;
         dragStartPos = getMousePos(e);
-        // Lift slightly to be on top of map
         dragStartPos.z = 0.1;
         
         interactionArrow.position.copy(dragStartPos);
@@ -146,6 +150,7 @@ window.onload = function () {
 
     window.addEventListener('mousemove', (e) => {
         if (!isDragging) return;
+        e.preventDefault();
         dragCurrentPos = getMousePos(e);
         const dir = new THREE.Vector3().subVectors(dragCurrentPos, dragStartPos);
         dir.z = 0; // Keep in XY plane
@@ -253,7 +258,14 @@ window.onload = function () {
     safeUI('btn-mirror-video', el => el.onclick = () => video && video.classList.toggle('mirror'));
     safeUI('btn-lock-map', el => el.onclick = () => {
         const isLocked = el.classList.toggle('btn-active');
-        if (viewer.cameraControls) viewer.cameraControls.enabled = !isLocked;
+        const controls = viewer.cameraControls || viewer.cameraControl; // Try both standard names
+        if (controls) {
+            controls.enabled = !isLocked;
+            // Some versions use these:
+            controls.userRotate = !isLocked;
+            controls.userPan = !isLocked;
+            controls.userZoom = !isLocked;
+        }
         el.innerText = isLocked ? "解锁视角" : "锁定视角";
     });
     safeUI('btn-stop-nav', el => el.onclick = () => {
