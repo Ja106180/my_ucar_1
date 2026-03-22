@@ -54,7 +54,7 @@ window.onload = function () {
         ros: ros,
         tfClient: tfClient,
         rootObject: viewer.scene,
-        topic: '/scan',
+        topic: '/lidar/scan',
         material: { size: 0.12, color: 0xff3366, transparent: true, opacity: 0.8 }
     });
 
