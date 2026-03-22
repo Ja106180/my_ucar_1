@@ -74,31 +74,50 @@ window.onload = function () {
         tfClient: tfClient,
         rootObject: viewer.scene,
         topic: '/scan',
-        material: { size: 0.1, color: 0xff3366 } // Glowing red dots
+        material: { size: 0.12, color: 0xff3366, transparent: true, opacity: 0.8 } // Polished glowing dots
     });
 
-    // 4. Robot Representation (3D Cyan Box)
+    // 4. Robot Representation (Premium 3D Model)
+    const carWidth = 0.22;  
+    const carLength = 0.25; 
     const robotBox = new THREE.Mesh(
-        new THREE.BoxGeometry(0.25, 0.22, 0.1),
-        new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.6 })
+        new THREE.BoxGeometry(carLength, carWidth, 0.1),
+        new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.4 })
     );
     const boxEdges = new THREE.EdgesGeometry(robotBox.geometry);
-    const boxLines = new THREE.LineSegments(boxEdges, new THREE.LineBasicMaterial({ color: 0x00ffcc }));
+    const boxLines = new THREE.LineSegments(boxEdges, new THREE.LineBasicMaterial({ color: 0x00ffcc, linewidth: 2 }));
     
-    // Add a heading arrow (3D)
+    // Axes Helper (RViz standard X-Red, Y-Green, Z-Blue)
+    const axes = new THREE.AxesHelper(0.4);
+    
+    // Heading Arrow (Yellow-ish for visibility)
     const arrow = new THREE.ArrowHelper(
         new THREE.Vector3(1, 0, 0),
         new THREE.Vector3(0, 0, 0.06),
-        0.15,
-        0x00ffff
+        0.2,
+        0xffcc00
     );
 
     const robotContainer = new THREE.Object3D();
     robotContainer.add(robotBox);
     robotContainer.add(boxLines);
+    robotContainer.add(axes);
     robotContainer.add(arrow);
     robotContainer.visible = false;
     viewer.scene.add(robotContainer);
+
+    // 4b. Trajectory (Pose History)
+    const trailMaxPoints = 100;
+    const trailGeometry = new THREE.BufferGeometry();
+    const trailPositions = new Float32Array(trailMaxPoints * 3);
+    trailGeometry.addAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    const trailMaterial = new THREE.LineBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.6, linewidth: 2 });
+    const trailLine = new THREE.Line(trailGeometry, trailMaterial);
+    trailLine.frustumCulled = false;
+    viewer.scene.add(trailLine);
+
+    let trailHistory = [];
+    let lastPose = { x: 0, y: 0 };
 
     // Subscribe to robot pose via TF
     tfClient.subscribe('base_link', (tf) => {
@@ -106,6 +125,28 @@ window.onload = function () {
         robotContainer.quaternion.set(tf.rotation.x, tf.rotation.y, tf.rotation.z, tf.rotation.w);
         robotContainer.visible = true;
         safeUI('robot-pose', el => el.innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`);
+
+        // Trajectory Update Logic
+        const distSq = Math.pow(tf.translation.x - lastPose.x, 2) + Math.pow(tf.translation.y - lastPose.y, 2);
+        if (distSq > 0.01) { // Only update if moved > 10cm
+            trailHistory.push(new THREE.Vector3(tf.translation.x, tf.translation.y, 0.02));
+            if (trailHistory.length > trailMaxPoints) trailHistory.shift();
+            
+            const posAttr = trailLine.geometry.attributes.position;
+            for (let i = 0; i < trailMaxPoints; i++) {
+                if (i < trailHistory.length) {
+                    posAttr.array[i * 3] = trailHistory[i].x;
+                    posAttr.array[i * 3 + 1] = trailHistory[i].y;
+                    posAttr.array[i * 3 + 2] = trailHistory[i].z;
+                } else if (trailHistory.length > 0) {
+                    posAttr.array[i * 3] = trailHistory[trailHistory.length - 1].x;
+                    posAttr.array[i * 3 + 1] = trailHistory[trailHistory.length - 1].y;
+                    posAttr.array[i * 3 + 2] = trailHistory[trailHistory.length - 1].z;
+                }
+            }
+            posAttr.needsUpdate = true;
+            lastPose = { x: tf.translation.x, y: tf.translation.y };
+        }
     });
 
     // 5. Interactive Navigation Tools
@@ -202,7 +243,12 @@ window.onload = function () {
                 moveVel.y = -Math.cos(data.angle.radian) * dist * max;
             });
             managerL.on('start', () => activeJoysticks++);
-            managerL.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) { moveVel.x = 0; moveVel.y = 0; } });
+            managerL.on('end', () => { 
+                activeJoysticks--; 
+                moveVel.x = 0; 
+                moveVel.y = 0; 
+                if (activeJoysticks <= 0) sendStop();
+            });
         }
 
         const rightZone = document.getElementById('joystick-right');
@@ -214,9 +260,20 @@ window.onload = function () {
                 moveVel.r = -Math.cos(data.angle.radian) * dist * max;
             });
             managerR.on('start', () => activeJoysticks++);
-            managerR.on('end', () => { activeJoysticks--; if (activeJoysticks <= 0) moveVel.r = 0; });
+            managerR.on('end', () => { 
+                activeJoysticks--; 
+                moveVel.r = 0; 
+                if (activeJoysticks <= 0) sendStop();
+            });
         }
     } catch(e) { console.error("Joystick error:", e); }
+
+    function sendStop() {
+        cmdVelTopic.publish(new ROSLIB.Message({
+            linear: { x: 0, y: 0, z: 0 },
+            angular: { x: 0, y: 0, z: 0 }
+        }));
+    }
 
     setInterval(() => {
         if (activeJoysticks > 0) {
