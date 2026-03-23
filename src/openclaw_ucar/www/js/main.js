@@ -104,6 +104,34 @@ window.onload = function () {
         robotContainer.quaternion.set(tf.rotation.x, tf.rotation.y, tf.rotation.z, tf.rotation.w);
         robotContainer.visible = true;
         safeUI('robot-pose', el => el.innerText = `${tf.translation.x.toFixed(2)}, ${tf.translation.y.toFixed(2)}`);
+        
+        // --- 巡航系统：核心穿越监听逻辑 ---
+        if (isPatrolling && currentPatrolIndex < patrolPoints.length) {
+            const target = patrolPoints[currentPatrolIndex];
+            const dist = Math.hypot(tf.translation.x - target.x, tf.translation.y - target.y);
+            
+            // 为了实现“不到0.5秒不停顿”的穿越效果，设置阈值0.4米。即没等它死死停住，直接发下个点
+            if (dist < 0.4) {
+                currentPatrolIndex++;
+                if (currentPatrolIndex < patrolPoints.length) {
+                    const nextTarget = patrolPoints[currentPatrolIndex];
+                    goalTopic.publish(new ROSLIB.Message({
+                        header: { seq: 0, stamp: { secs: 0, nsecs: 0 }, frame_id: 'map' },
+                        pose: { position: { x: nextTarget.x, y: nextTarget.y, z: 0 }, orientation: { x: nextTarget.qx, y: nextTarget.qy, z: nextTarget.qz, w: nextTarget.qw } }
+                    }));
+                    console.log(`[巡航系统] 顺利打卡第 ${currentPatrolIndex} 个点，无缝奔向第 ${currentPatrolIndex + 1} 个点...`);
+                } else {
+                    isPatrolling = false; // 扫荡完毕
+                    console.log("[巡航系统] 到达终点，收工！");
+                    const tip = document.createElement('div');
+                    tip.innerText = "✅ 全自动巡航任务圆满完成！";
+                    tip.style.cssText = "position:fixed;top:10%;left:50%;transform:translateX(-50%);background:#4caf50;color:#fff;padding:10px 20px;border-radius:5px;z-index:100000;box-shadow:0 2px 10px rgba(0,0,0,0.5);";
+                    document.body.appendChild(tip);
+                    setTimeout(() => tip.remove(), 4000);
+                }
+            }
+        }
+
         if (Math.pow(tf.translation.x - lastPose.x, 2) + Math.pow(tf.translation.y - lastPose.y, 2) > 0.01) {
             trailHistory.push(new THREE.Vector3(tf.translation.x, tf.translation.y, 0.02));
             if (trailHistory.length > 100) trailHistory.shift();
@@ -124,6 +152,13 @@ window.onload = function () {
     
     let rectMesh = null; // 框选修图的红色半透明网格
     const clearRegionClient = new ROSLIB.Service({ ros: ros, name: '/map_manager/clear_region', serviceType: 'openclaw_ucar/ClearRegion' });
+
+    // 6. Multi-point Patrol (多点无缝巡航)
+    let patrolPoints = [];
+    let isPatrolling = false;
+    let currentPatrolIndex = 0;
+    const patrolGroup = new THREE.Object3D(); // 存巡航线路及点
+    viewer.scene.add(patrolGroup);
 
     // Thicker Arrow for visibility
     const interactionArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0.15), 0.6, 0x00ff00, 0.2, 0.1);
@@ -326,6 +361,16 @@ window.onload = function () {
         // 构造严谨完整的 ROS Header，防某些版本的 rosbridge_server 缺少 stamp 或 seq 参数导致 Python 后端崩溃抛出异常
         const rosHeader = { seq: 0, stamp: { secs: 0, nsecs: 0 }, frame_id: 'map' };
 
+        if (currentTool === 'patrol_add') {
+            patrolPoints.push({
+                x: dragStartPos.x, y: dragStartPos.y,
+                qx: q.x, qy: q.y, qz: q.z, qw: q.w
+            });
+            drawPatrolRoute();
+            // 不调用 setTool('none')，保持画点模式，允许疯狂咔咔连续画！
+            return;
+        }
+
         if (currentTool === 'pose') {
             initialPoseTopic.publish(new ROSLIB.Message({
                 header: rosHeader,
@@ -354,6 +399,38 @@ window.onload = function () {
         interactionArrow.visible = false;
         setTool('none');
     });
+
+    function drawPatrolRoute() {
+        // 先脱去旧衣裳
+        while(patrolGroup.children.length > 0) {
+            patrolGroup.remove(patrolGroup.children[0]);
+        }
+        if (patrolPoints.length === 0) return;
+
+        // 1. 三度高光连线 (BufferGeometry 确保兼容各种版本的 Three.js)
+        const geometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(patrolPoints.length * 3);
+        patrolPoints.forEach((pt, i) => {
+            positions[i*3] = pt.x;
+            positions[i*3+1] = pt.y;
+            positions[i*3+2] = 0.05;
+        });
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffaa00, linewidth: 3 });
+        patrolGroup.add(new THREE.Line(geometry, lineMaterial));
+
+        // 2. 在每个坐标打卡插小旗（球体）
+        const sphereGeo = new THREE.SphereGeometry(0.12, 16, 16);
+        const matNormal = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+        const matEnd = new THREE.MeshBasicMaterial({ color: 0xff3366 });
+
+        patrolPoints.forEach((pt, index) => {
+            // 最后一个目的地是显眼的粉红色
+            const sphere = new THREE.Mesh(sphereGeo, index === patrolPoints.length - 1 ? matEnd : matNormal);
+            sphere.position.set(pt.x, pt.y, 0.05);
+            patrolGroup.add(sphere);
+        });
+    }
 
     function setTool(tool) {
         if (currentTool === tool) tool = 'none';
@@ -424,6 +501,7 @@ window.onload = function () {
     safeUI('btn-mirror-video', el => el.onclick = () => video && video.classList.toggle('mirror'));
     
     safeUI('btn-stop-nav', el => el.onclick = () => {
+        isPatrolling = false; // 同步掐断前端持续不断的分发心跳机制
         new ROSLIB.Topic({ ros: ros, name: '/move_base/cancel', messageType: 'actionlib_msgs/GoalID' }).publish(new ROSLIB.Message({}));
     });
 
