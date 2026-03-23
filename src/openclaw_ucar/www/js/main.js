@@ -415,7 +415,14 @@ window.onload = function () {
             positions[i*3+1] = pt.y;
             positions[i*3+2] = 0.05;
         });
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        
+        // 核心兼容性修复：旧版本 Three.js 用 addAttribute，新版本用 setAttribute
+        if (geometry.setAttribute) {
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        } else if (geometry.addAttribute) {
+            geometry.addAttribute('position', new THREE.BufferAttribute(positions, 3));
+        }
+        
         const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffaa00, linewidth: 3 });
         patrolGroup.add(new THREE.Line(geometry, lineMaterial));
 
