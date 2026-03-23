@@ -444,6 +444,7 @@ window.onload = function () {
         currentTool = tool;
         safeUI('btn-pose-estimate', el => el.classList.toggle('btn-primary', tool === 'pose'));
         safeUI('btn-nav-goal', el => el.classList.toggle('btn-primary', tool === 'goal'));
+        safeUI('btn-patrol-add', el => el.classList.toggle('btn-primary', tool === 'patrol_add'));
         safeUI('btn-clear-noise', el => {
             if (tool === 'clear_noise') {
                 el.style.backgroundColor = '#ff3366';
@@ -465,6 +466,31 @@ window.onload = function () {
     safeUI('btn-pose-estimate', el => el.onclick = () => setTool('pose'));
     safeUI('btn-nav-goal', el => el.onclick = () => setTool('goal'));
     safeUI('btn-clear-noise', el => el.onclick = () => setTool('clear_noise'));
+    safeUI('btn-patrol-add', el => el.onclick = () => setTool('patrol_add'));
+
+    safeUI('btn-patrol-clear', el => el.onclick = () => {
+        isPatrolling = false;
+        patrolPoints = [];
+        drawPatrolRoute();
+    });
+
+    safeUI('btn-patrol-start', el => el.onclick = () => {
+        if (patrolPoints.length === 0) {
+            alert("司令，路线还没画呢！请先点击【地图落子标点】在图上布防！");
+            return;
+        }
+        setTool('none'); // 先立刻让出工具焦点，防误画
+        isPatrolling = true;
+        currentPatrolIndex = 0;
+        
+        // 引擎点火，直接向后端倾泻第一发精确制导弹药
+        const first = patrolPoints[0];
+        goalTopic.publish(new ROSLIB.Message({
+            header: { seq: 0, stamp: { secs: 0, nsecs: 0 }, frame_id: 'map' },
+            pose: { position: { x: first.x, y: first.y, z: 0 }, orientation: { x: first.qx, y: first.qy, z: first.qz, w: first.qw } }
+        }));
+        console.log("[巡航系统] 🚀 引擎点火！自动驾驶向着第 1 个点破浪...");
+    });
 
     // 6. Dual Joystick
     const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
