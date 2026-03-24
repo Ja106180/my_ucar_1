@@ -41,7 +41,7 @@ class LidarSkillServer(object):
     def __init__(self):
         # Parameters
         scan_topic            = rospy.get_param("~scan_topic",         "/lidar/scan")
-        self._default_threshold = rospy.get_param("~obstacle_threshold",   0.30)  # metres
+        self._default_threshold = rospy.get_param("~obstacle_threshold",   0.45)  # metres
         self._base_frame      = rospy.get_param("~base_frame",         "base_link")
         self._laser_frame     = rospy.get_param("~laser_frame",        "laser")
         self._min_pts         = rospy.get_param("~min_noise_points",   2)   # lowered: LiDAR min range is 8cm so few points register close-up

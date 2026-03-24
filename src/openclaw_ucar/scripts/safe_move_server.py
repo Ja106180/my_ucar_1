@@ -19,7 +19,7 @@ Parameters (ROS private):
   ~scan_topic          (str,   default "/lidar/scan")
   ~base_frame          (str,   default "base_link")
   ~laser_frame         (str,   default "laser")
-  ~obstacle_threshold  (float, default 0.30)   metres
+  ~obstacle_threshold  (float, default 0.45)   metres
   ~linear_speed        (float, default 0.25)   m/s
   ~max_duration        (float, default 10.0)   seconds
   ~check_rate          (float, default 10.0)   Hz
@@ -56,7 +56,7 @@ class SafeMoveServer(object):
         scan_topic              = rospy.get_param("~scan_topic",         "/lidar/scan")
         self._base_frame        = rospy.get_param("~base_frame",         "base_link")
         self._laser_frame       = rospy.get_param("~laser_frame",        "laser")
-        self._obstacle_threshold = rospy.get_param("~obstacle_threshold", 0.30)
+        self._obstacle_threshold = rospy.get_param("~obstacle_threshold", 0.45)
         self._linear_speed      = rospy.get_param("~linear_speed",       0.25)
         self._max_duration      = rospy.get_param("~max_duration",       10.0)
         self._check_rate        = rospy.get_param("~check_rate",         10.0)
