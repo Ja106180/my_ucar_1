@@ -122,8 +122,8 @@
 <body>
 
     <div class="video-container">
-        <!-- 动态加载摄像头的 img 标签 (默认镜像因为老爸习惯镜像) -->
-        <img id="camera-stream" class="mirror" alt="等待视频流 HTTP 信号接入中..." />
+        <!-- 动态加载摄像头的 img 标签 (移除默认镜像，还原真实的物理左右方位) -->
+        <img id="camera-stream" alt="等待视频流 HTTP 信号接入中..." />
 
         <!-- 极简高亮的悬浮控制层 -->
         <div class="controls">
