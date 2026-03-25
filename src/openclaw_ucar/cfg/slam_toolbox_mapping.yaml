@@ -60,7 +60,7 @@ loop_match_minimum_response_fine: 0.55     # 比默认0.45更严格，同上
 # --- 相关性搜索空间 (扫描匹配的搜索范围) ---
 # dimension: 搜索窗口越小，越信任里程计(不会被拉回原点)；越大，纠偏能力越强但容易误匹配
 # 0.15m 刚好覆盖低速行驶的打滑误差，又不至于在空白地图上找到假匹配
-correlation_search_space_dimension: 0.15
+correlation_search_space_dimension: 0.2
 correlation_search_space_resolution: 0.01
 correlation_search_space_smear_deviation: 0.1
 
