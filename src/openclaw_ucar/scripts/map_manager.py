@@ -59,9 +59,9 @@ class MapManager:
                 self.map_server_process.send_signal(signal.SIGINT)
                 self.map_server_process = None
                 
-            rospy.loginfo("Starting Mapping (SLAM Toolbox)...")
+            rospy.loginfo("Starting Mapping (Gmapping)...")
             # Launch mapping
-            self.mapping_process = subprocess.Popen(["roslaunch", "openclaw_ucar", "slam_toolbox_mapping.launch"])
+            self.mapping_process = subprocess.Popen(["roslaunch", "openclaw_ucar", "gmapping.launch"])
             return TriggerResponse(success=True, message="Mapping started.")
         except Exception as e:
             return TriggerResponse(success=False, message=str(e))

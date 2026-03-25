@@ -1,0 +1,53 @@
+<launch>
+  <!-- ============================================================
+       Gmapping 建图 — OpenClaw UCAR
+       硬件: YDLidar G4 (15Hz, 6m), 麦轮底盘
+       场景: 实验室 (有玻璃门, 无走廊)
+       ============================================================ -->
+  <node pkg="gmapping" type="slam_gmapping" name="slam_gmapping" output="screen">
+    <!-- 话题映射: gmapping 默认听 /scan，我们的雷达发在 /lidar/scan -->
+    <remap from="scan" to="/lidar/scan" />
+
+    <!-- 坐标系 -->
+    <param name="base_frame"  value="base_link" />
+    <param name="odom_frame"  value="odom" />
+    <param name="map_frame"   value="map" />
+
+    <!-- 雷达量程 -->
+    <param name="maxRange"    value="6.0" />   <!-- G4 硬件最大量程 -->
+    <param name="maxUrange"   value="5.5" />   <!-- 实际可用量程，略小于物理极限更稳 -->
+
+    <!-- 地图分辨率 -->
+    <param name="delta"       value="0.05" />  <!-- 5cm/格 -->
+
+    <!-- 扫描插入频率 (多久记一帧) -->
+    <param name="linearUpdate"   value="0.2" />  <!-- 平移 20cm 记一帧，0.2m/s 约1秒一帧 -->
+    <param name="angularUpdate"  value="0.25" /> <!-- 旋转 ~14° 记一帧 -->
+    <param name="temporalUpdate" value="2.0" />  <!-- 即使不动，2秒也强制记一帧 (保证web端实时看到图) -->
+
+    <!-- 粒子滤波 -->
+    <param name="particles"   value="30" />    <!-- 实验室不大，30个粒子足够 -->
+
+    <!-- 扫描匹配质量门槛 -->
+    <!-- 提高此值可防止玻璃门等噪声导致的错误匹配 -->
+    <param name="minimumScore" value="50" />
+
+    <!-- 地图尺寸初始值 (会自动扩展) -->
+    <param name="xmin" value="-10.0" />
+    <param name="ymin" value="-10.0" />
+    <param name="xmax" value="10.0" />
+    <param name="ymax" value="10.0" />
+
+    <!-- 其它默认即可的参数 (显式写出方便以后调) -->
+    <param name="iterations"  value="5" />
+    <param name="sigma"       value="0.05" />
+    <param name="kernelSize"  value="1" />
+    <param name="lstep"       value="0.05" />
+    <param name="astep"       value="0.05" />
+    <param name="srr"         value="0.1" />   <!-- 里程计噪声: 平移引起的平移误差 -->
+    <param name="srt"         value="0.2" />   <!-- 里程计噪声: 平移引起的旋转误差 -->
+    <param name="str"         value="0.1" />   <!-- 里程计噪声: 旋转引起的平移误差 -->
+    <param name="stt"         value="0.2" />   <!-- 里程计噪声: 旋转引起的旋转误差 -->
+    <param name="transform_publish_period" value="0.05" /> <!-- TF发布周期20Hz -->
+  </node>
+</launch>
