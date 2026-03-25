@@ -49,8 +49,8 @@
     <include file="$(find usb_cam)/launch/usb_cam-test.launch" />
   </group>
 
-  <!-- 5. Optional SLAM (Cartographer) -->
-  <include if="$(arg mapping)" file="$(find ucar_map)/launch/cartographer_start.launch" />
+  <!-- 5. Optional SLAM (SLAM Toolbox) -->
+  <include if="$(arg mapping)" file="$(find openclaw_ucar)/launch/slam_toolbox_mapping.launch" />
 
   <!-- 6. Optional Navigation (move_base) -->
   <include if="$(arg navigation)" file="$(find ucar_nav)/launch/move_base_dwa.launch" />

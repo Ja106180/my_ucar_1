@@ -1,0 +1,81 @@
+# ============================================================
+# SLAM Toolbox 建图配置 — OpenClaw UCAR
+# 硬件: YDLidar G4 (15Hz, 6m量程)
+# 场景: 实验室 (有玻璃门, 反光灰色地板, 无走廊)
+# ============================================================
+
+# --- 求解器 (保持默认即可) ---
+solver_plugin: solver_plugins::CeresSolver
+ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+ceres_preconditioner: SCHUR_JACOBI
+ceres_trust_strategy: LEVENBERG_MARQUARDT
+ceres_dogleg_type: TRADITIONAL_DOGLEG
+ceres_loss_function: None
+
+# --- ROS 坐标系与话题 ---
+odom_frame: odom
+map_frame: map
+base_frame: base_link
+scan_topic: /lidar/scan
+mode: mapping        # 纯建图模式 (另有 localization 模式用于纯定位)
+
+# --- 核心处理参数 ---
+debug_logging: false
+throttle_scans: 1              # 每帧雷达都用，不跳帧 (G4是15Hz，完全吃得消)
+transform_publish_period: 0.02 # TF 发布周期 (50Hz)，保证前端3D可视化流畅
+map_update_interval: 2.0       # 地图刷新间隔(秒)，2秒刷一次，建图时能实时看到效果
+resolution: 0.05               # 栅格分辨率 5cm/格，和之前 Cartographer 保持一致
+
+# --- 雷达量程裁剪 ---
+# max_laser_range: 与 G4 硬件一致
+# min_laser_range: 0.3m 屏蔽小车自身车壳回波 (和之前 Cartographer 的 min_range 一致)
+max_laser_range: 6.0
+min_laser_range: 0.3
+
+# --- 运动过滤器 (何时插入新扫描) ---
+# 这两个值决定了"小车动了多少才记录一帧"
+# 调小 = 建图更密集更细腻，但CPU开销稍大
+# 对实验室小场景 + 0.2m/s 低速，0.3 是黄金甜点
+minimum_time_interval: 0.0     # 不限制时间间隔，完全由距离/角度触发
+minimum_travel_distance: 0.3   # 平移 30cm 记一帧 (比默认0.5小，走直线不会漏建)
+minimum_travel_heading: 0.3    # 转 0.3rad(≈17°) 记一帧 (旋转时也密集采样)
+
+# --- 扫描匹配 ---
+use_scan_matching: true        # 必须开！这是 SLAM Toolbox 的灵魂
+use_scan_barycenter: true
+scan_buffer_size: 10
+scan_buffer_maximum_scan_distance: 10.0
+link_match_minimum_response_fine: 0.1
+link_scan_maximum_distance: 1.5
+
+# --- 回环检测 ---
+# 实验室有玻璃门，玻璃会产生"鬼影"干扰回环匹配
+# 因此适当提高回环匹配的置信度门槛，宁可不闭环也不要被玻璃骗
+loop_search_maximum_distance: 3.0
+do_loop_closing: true
+loop_match_minimum_chain_size: 10
+loop_match_maximum_variance_coarse: 3.0
+loop_match_minimum_response_coarse: 0.45   # 比默认0.35更严格，防玻璃门幻象
+loop_match_minimum_response_fine: 0.55     # 比默认0.45更严格，同上
+
+# --- 相关性搜索空间 (扫描匹配的搜索范围) ---
+# dimension: 搜索窗口大小(米)，0.5米足够覆盖低速行驶的轮子打滑误差
+# resolution: 搜索步进精度，0.01米 = 1cm级定位精度
+correlation_search_space_dimension: 0.5
+correlation_search_space_resolution: 0.01
+correlation_search_space_smear_deviation: 0.1
+
+# --- 回环搜索空间 ---
+loop_search_space_dimension: 8.0
+loop_search_space_resolution: 0.05
+loop_search_space_smear_deviation: 0.03
+
+# --- 扫描匹配器细调 ---
+distance_variance_penalty: 0.5
+angle_variance_penalty: 1.0
+fine_search_angle_offset: 0.00349
+coarse_search_angle_offset: 0.349
+coarse_angle_resolution: 0.0349
+minimum_angle_penalty: 0.9
+minimum_distance_penalty: 0.5
+use_response_expansion: true

@@ -1,0 +1,6 @@
+<launch>
+  <!-- SLAM Toolbox: async online mapping (替代 Cartographer) -->
+  <node pkg="slam_toolbox" type="async_slam_toolbox_node" name="slam_toolbox" output="screen">
+    <rosparam command="load" file="$(find openclaw_ucar)/cfg/slam_toolbox_mapping.yaml" />
+  </node>
+</launch>
