@@ -34,11 +34,10 @@ min_laser_range: 0.3
 
 # --- 运动过滤器 (何时插入新扫描) ---
 # 这两个值决定了"小车动了多少才记录一帧"
-# 调小 = 建图更密集更细腻，但CPU开销稍大
-# 对实验室小场景 + 0.2m/s 低速，0.3 是黄金甜点
+# 0.2m/s 低速建图，必须足够频繁地插入扫描帧让地图快速充实
 minimum_time_interval: 0.0     # 不限制时间间隔，完全由距离/角度触发
-minimum_travel_distance: 0.3   # 平移 30cm 记一帧 (比默认0.5小，走直线不会漏建)
-minimum_travel_heading: 0.3    # 转 0.3rad(≈17°) 记一帧 (旋转时也密集采样)
+minimum_travel_distance: 0.15  # 平移 15cm 就记一帧 (低速下让地图快速充实，防止初始空图匹配失败)
+minimum_travel_heading: 0.25   # 转 0.25rad(≈14°) 记一帧
 
 # --- 扫描匹配 ---
 use_scan_matching: true        # 必须开！这是 SLAM Toolbox 的灵魂
@@ -59,9 +58,9 @@ loop_match_minimum_response_coarse: 0.45   # 比默认0.35更严格，防玻璃�
 loop_match_minimum_response_fine: 0.55     # 比默认0.45更严格，同上
 
 # --- 相关性搜索空间 (扫描匹配的搜索范围) ---
-# dimension: 搜索窗口大小(米)，0.5米足够覆盖低速行驶的轮子打滑误差
-# resolution: 搜索步进精度，0.01米 = 1cm级定位精度
-correlation_search_space_dimension: 0.5
+# dimension: 搜索窗口越小，越信任里程计(不会被拉回原点)；越大，纠偏能力越强但容易误匹配
+# 0.15m 刚好覆盖低速行驶的打滑误差，又不至于在空白地图上找到假匹配
+correlation_search_space_dimension: 0.15
 correlation_search_space_resolution: 0.01
 correlation_search_space_smear_deviation: 0.1
 
@@ -71,11 +70,13 @@ loop_search_space_resolution: 0.05
 loop_search_space_smear_deviation: 0.03
 
 # --- 扫描匹配器细调 ---
-distance_variance_penalty: 0.5
+# distance_variance_penalty 越高，匹配结果越不敢偏离里程计位置（治被拉回原点的根）
+# minimum_distance_penalty 越高，远离里程计的候选匹配会被强力惩罚
+distance_variance_penalty: 0.8
 angle_variance_penalty: 1.0
 fine_search_angle_offset: 0.00349
 coarse_search_angle_offset: 0.349
 coarse_angle_resolution: 0.0349
 minimum_angle_penalty: 0.9
-minimum_distance_penalty: 0.5
+minimum_distance_penalty: 0.7
 use_response_expansion: true
