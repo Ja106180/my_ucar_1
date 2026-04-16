@@ -44,12 +44,43 @@ class MapManager:
         rospy.Service('~save_route', SaveRoute, self.handle_save_route)
         rospy.Service('~load_route', LoadRoute, self.handle_load_route)
         rospy.Service('~delete_route', DeleteRoute, self.handle_delete_route)
+        
+        rospy.loginfo("Map Manager started. Directory: %s", self.maps_dir)
+        
+        # Auto-load first map if available (Prioritize my_map)
+        rospy.Timer(rospy.Duration(2.0), self._auto_load_timer_cb, oneshot=True)
+        
         rospy.spin()
+
+    def _auto_load_timer_cb(self, event):
+        self._auto_load_first_map()
 
     def handle_list_maps(self, req):
         files = os.listdir(self.maps_dir)
         maps = [f.replace('.yaml', '') for f in files if f.endswith('.yaml')]
         return ListMapsResponse(success=True, maps=maps)
+
+    def _auto_load_first_map(self):
+        """Pick the first map (priority my_map) and load it automatically."""
+        try:
+            files = os.listdir(self.maps_dir)
+            maps = sorted([f.replace('.yaml', '') for f in files if f.endswith('.yaml')])
+            
+            if maps:
+                # Prioritize 'my_map' if available
+                first_map = "my_map" if "my_map" in maps else maps[0]
+                rospy.loginfo("Auto-loading map: %s", first_map)
+                
+                # Mock a request object for handle_load_map
+                class MockRequest:
+                    def __init__(self, name):
+                        self.map_name = name
+                
+                self.handle_load_map(MockRequest(first_map))
+            else:
+                rospy.logwarn("No maps found in %s. Please create/scan a map first.", self.maps_dir)
+        except Exception as e:
+            rospy.logerr("Error during auto-load map: %s", str(e))
 
     def handle_save_map(self, req):
         map_path = os.path.join(self.maps_dir, req.map_name)
