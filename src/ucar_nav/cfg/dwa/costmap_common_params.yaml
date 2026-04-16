@@ -5,7 +5,7 @@ obstacle_layer:
   max_obstacle_height: 1.6
   min_obstacle_height: 0.2
   obstacle_range: 3.0
-  raytrace_range: 3.5
+  raytrace_range: 4.5
   inflation_radius: 0.15   # 全局/局部一致的膨胀半径
   combination_method: 1
   track_unknown_space: false
@@ -19,7 +19,7 @@ obstacle_layer:
   footprint_clearing_enabled: true
 
   observation_sources: laser_scan_sensor # sonar0…
-  laser_scan_sensor: {data_type: LaserScan, topic: /lidar/scan, marking: true, clearing: true, expected_update_rate: 0, min_obstacle_height: 0.15, max_obstacle_height: 0.3}
+  laser_scan_sensor: {data_type: LaserScan, topic: /lidar/scan, marking: true, clearing: true, expected_update_rate: 0.5, min_obstacle_height: 0.20, max_obstacle_height: 0.3, inf_is_valid: true}
 # 其余 sonar* 行保持注释即可
 
 track_unknown_space: false

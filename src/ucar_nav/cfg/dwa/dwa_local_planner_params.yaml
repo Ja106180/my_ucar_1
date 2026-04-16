@@ -34,7 +34,7 @@ DWAPlannerROS:
   scaling_speed: 0.20
   max_scaling_factor: 0.2
 
-  oscillation_reset_dist: 0.05
+  oscillation_reset_dist: 0.10
 
   publish_traj_pc: true
   publish_cost_grid_pc: true
