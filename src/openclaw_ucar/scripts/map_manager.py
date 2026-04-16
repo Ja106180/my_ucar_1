@@ -59,8 +59,9 @@ class MapManager:
             maps = sorted([f.replace('.yaml', '') for f in files if f.endswith('.yaml')])
             
             if maps:
-                first_map = maps[0]
-                rospy.loginfo("Auto-loading first found map: %s", first_map)
+                # Prioritize 'my_map' if it's available
+                first_map = "my_map" if "my_map" in maps else maps[0]
+                rospy.loginfo("Auto-loading map: %s", first_map)
                 
                 # Mock a request object for handle_load_map
                 class MockRequest:
@@ -121,9 +122,15 @@ class MapManager:
                 self.mapping_process = None
                 
             # Stop previous map server
-            if self.map_server_process:
-                self.map_server_process.send_signal(signal.SIGINT)
-            
+            # More aggressive cleanup of existing navigation nodes
+            rospy.loginfo("Cleaning up old navigation processes...")
+            try:
+                subprocess.call(["pkill", "-f", "move_base"])
+                subprocess.call(["pkill", "-f", "amcl"])
+                subprocess.call(["pkill", "-f", "map_server"])
+                rospy.sleep(1.0) # Grace period
+            except: pass
+
             rospy.loginfo("Loading map & starting navigation: %s", map_path)
             # Start map server and navigation stack (AMCL + Move Base)
             # We use roslaunch to start the custom dynamic navigation file

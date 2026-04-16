@@ -48,8 +48,8 @@
       <param name="port" value="8080" />
     </node>
     
-    <!-- RGB Camera Driver -->
-    <include file="$(find usb_cam)/launch/usb_cam-test.launch" />
+    <!-- RGB Camera Driver (Optimized: No GUI) -->
+    <include file="$(find openclaw_ucar)/launch/usb_cam_no_gui.launch" />
   </group>
 
   <!-- 5. Optional SLAM (Cartographer) -->
