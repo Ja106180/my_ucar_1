@@ -44,35 +44,7 @@ class MapManager:
         rospy.Service('~save_route', SaveRoute, self.handle_save_route)
         rospy.Service('~load_route', LoadRoute, self.handle_load_route)
         rospy.Service('~delete_route', DeleteRoute, self.handle_delete_route)
-        
-        rospy.loginfo("Map Manager started. Directory: %s", self.maps_dir)
-        
-        # Auto-load first map if available
-        self._auto_load_first_map()
-        
         rospy.spin()
-
-    def _auto_load_first_map(self):
-        """Pick the first map in the maps directory and load it automatically."""
-        try:
-            files = os.listdir(self.maps_dir)
-            maps = sorted([f.replace('.yaml', '') for f in files if f.endswith('.yaml')])
-            
-            if maps:
-                # Prioritize 'my_map' if it's available
-                first_map = "my_map" if "my_map" in maps else maps[0]
-                rospy.loginfo("Auto-loading map: %s", first_map)
-                
-                # Mock a request object for handle_load_map
-                class MockRequest:
-                    def __init__(self, name):
-                        self.map_name = name
-                
-                self.handle_load_map(MockRequest(first_map))
-            else:
-                rospy.logwarn("No maps found in %s. Please create/scan a map first.", self.maps_dir)
-        except Exception as e:
-            rospy.logerr("Error during auto-load map: %s", str(e))
 
     def handle_list_maps(self, req):
         files = os.listdir(self.maps_dir)
@@ -111,9 +83,6 @@ class MapManager:
         map_path = os.path.join(self.maps_dir, req.map_name + ".yaml")
         if not os.path.exists(map_path):
             return LoadMapResponse(success=False, message="Map file not found.")
-            
-        # Repair YAML image path before loading
-        self._repair_yaml_path(map_path)
             
         try:
             # Stop mapping if running
@@ -210,45 +179,8 @@ class MapManager:
         except Exception as e:
             return ClearRegionResponse(success=False, message=str(e))
 
-    def _repair_yaml_path(self, yaml_path):
-        """Automatically fix the 'image' path in map YAML files if it is broken."""
-        try:
-            with open(yaml_path, 'r') as f:
-                content = yaml.safe_load(f)
-            
-            if not content or 'image' not in content:
-                return
-
-            original_image = content['image']
-            
-            # If the path points to something non-existent, try to fix it
-            if not os.path.exists(original_image):
-                # Try to find the .pgm in the same directory as the .yaml
-                pgm_filename = os.path.basename(original_image)
-                potential_path = os.path.join(os.path.dirname(yaml_path), pgm_filename)
-                
-                # FALLBACK: Also try to see if there's a .pgm with the SAME name as the .yaml
-                yaml_basename = os.path.basename(yaml_path).replace('.yaml', '')
-                fallback_path = os.path.join(os.path.dirname(yaml_path), yaml_basename + ".pgm")
-
-                target_pgm = None
-                if os.path.exists(potential_path):
-                    target_pgm = pgm_filename
-                elif os.path.exists(fallback_path):
-                    target_pgm = yaml_basename + ".pgm"
-
-                if target_pgm:
-                    rospy.loginfo("Self-Healing: Repairing broken map path in %s", os.path.basename(yaml_path))
-                    rospy.loginfo("From: %s", original_image)
-                    rospy.loginfo("To: %s (Relative)", target_pgm)
-                    # We use relative path (just the filename) as it is most portable
-                    content['image'] = target_pgm
-                    with open(yaml_path, 'w') as f:
-                        yaml.dump(content, f, default_flow_style=False)
-                else:
-                    rospy.logwarn("Self-Healing: Could not find any valid .pgm file for %s", os.path.basename(yaml_path))
         except Exception as e:
-            rospy.logerr("Self-Healing: Failed to repair YAML: %s", str(e))
+            return ClearRegionResponse(success=False, message=str(e))
 
     # --- Route Management ---
 
