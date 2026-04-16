@@ -63,8 +63,32 @@
                     <button id="btn-pose-estimate" class="btn">2D 估计位姿</button>
                     <button id="btn-nav-goal" class="btn">2D 导航目标</button>
                 </div>
+                <div class="control-group" style="margin-top: 5px;">
+                    <button id="btn-clear-noise" class="btn" style="width: 100%; border-color: #ff3366; color: #ff3366; font-size: 0.75rem;">框选清扫地图噪点</button>
+                </div>
+                <div class="control-group" style="margin-top: 5px;">
+                    <button id="btn-route-label" class="btn" style="width: 100%; border-color: #ffaa00; color: #ffaa00;">标点导航路线 (A,B,C...)</button>
+                </div>
+            </div>
+
+            <div class="panel route-mgmt-panel">
+                <h3>层级导航路线管理</h3>
                 <div class="control-group">
-                    <button id="btn-clear-noise" class="btn" style="width: 100%; border-color: #ff3366; color: #ff3366;">框选清扫噪点</button>
+                    <label>选择已存路线：</label>
+                    <select id="select-routes">
+                        <option value="">-- 请选择 --</option>
+                    </select>
+                    <div style="display: flex; gap: 5px; margin-top: 5px; width: 100%;">
+                        <button id="btn-load-route" class="btn btn-primary" style="flex: 2;">加载路线</button>
+                        <button id="btn-delete-route" class="btn btn-danger" style="flex: 1;">删除</button>
+                    </div>
+                </div>
+                <div class="control-group" style="margin-top: 10px; border-top: 1px solid #333; padding-top: 10px;">
+                    <label>执行目标点导航：</label>
+                    <div style="display: flex; gap: 5px; width: 100%;">
+                        <input type="text" id="input-goal-name" placeholder="输入 A, B, C..." style="flex: 1; background: #222; border: 1px solid #444; color: white; padding: 5px; border-radius: 4px;">
+                        <button id="btn-execute-goal" class="btn btn-primary" style="flex: 1;">🚀 启动导航</button>
+                    </div>
                 </div>
             </div>
 

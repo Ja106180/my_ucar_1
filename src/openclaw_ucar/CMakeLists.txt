@@ -18,6 +18,11 @@ add_service_files(
   LoadMap.srv
   DeleteMap.srv
   ClearRegion.srv
+  ExecuteGoal.srv
+  SaveRoute.srv
+  LoadRoute.srv
+  ListRoutes.srv
+  DeleteRoute.srv
 )
 
 generate_messages(
@@ -41,5 +46,6 @@ catkin_install_python(PROGRAMS
   scripts/safe_move_server.py
   scripts/web_host.py
   scripts/map_manager.py
+  scripts/route_skill_node.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )

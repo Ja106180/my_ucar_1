@@ -29,6 +29,11 @@ window.onload = function () {
 
     window.addEventListener('resize', () => viewer.resize(mapCanvas.offsetWidth, mapCanvas.offsetHeight));
 
+    window.addEventListener('load', () => {
+        setTimeout(updateMapList, 1500); 
+        setTimeout(updateRouteList, 1500);
+    });
+
     // 3. Event Management & View Control State
 
     // 废弃直接修改 OrbitControls 的旧方式，改用原生的顶级透明蒙层来 100% 物理级拦截鼠标事件
@@ -153,7 +158,125 @@ window.onload = function () {
     let rectMesh = null; // 框选修图的红色半透明网格
     const clearRegionClient = new ROSLIB.Service({ ros: ros, name: '/map_manager/clear_region', serviceType: 'openclaw_ucar/ClearRegion' });
 
-    // 6. Multi-point Patrol (多点无缝巡航)
+    // --- 6. Hierarchical Navigation Route (层级导航) ---
+    let currentRouteData = { goals: [] };
+    let labelingState = 'none'; // 'goal', 'waypoint'
+    let currentGoal = null;
+    const routeVisualGroup = new THREE.Object3D();
+    viewer.scene.add(routeVisualGroup);
+
+    const listRoutesSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/list_routes', serviceType: 'openclaw_ucar/ListRoutes' });
+    const saveRouteSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/save_route', serviceType: 'openclaw_ucar/SaveRoute' });
+    const loadRouteSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/load_route', serviceType: 'openclaw_ucar/LoadRoute' });
+    const deleteRouteSrv = new ROSLIB.Service({ ros: ros, name: '/map_manager/delete_route', serviceType: 'openclaw_ucar/DeleteRoute' });
+    const executeGoalSrv = new ROSLIB.Service({ ros: ros, name: '/route_skill_node/execute_goal', serviceType: 'openclaw_ucar/ExecuteGoal' });
+
+    // Helper to create 3D text sprites
+    function makeTextSprite(message, parameters) {
+        if (parameters === undefined) parameters = {};
+        const fontface = parameters.hasOwnProperty("fontface") ? parameters["fontface"] : "Arial";
+        const fontsize = parameters.hasOwnProperty("fontsize") ? parameters["fontsize"] : 32;
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        context.font = "Bold " + fontsize + "px " + fontface;
+        const metrics = context.measureText(message);
+        const textWidth = metrics.width;
+        
+        canvas.width = textWidth + 10;
+        canvas.height = fontsize + 10;
+        context.font = "Bold " + fontsize + "px " + fontface;
+        context.fillStyle = "rgba(0, 255, 204, 1.0)"; // OpenClaw Cyan
+        context.fillText(message, 5, fontsize);
+        
+        const texture = new THREE.Texture(canvas);
+        texture.needsUpdate = true;
+        const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+        const sprite = new THREE.Sprite(spriteMaterial);
+        sprite.scale.set(0.5, 0.25, 1);
+        return sprite;
+    }
+
+    function drawRouteVisuals() {
+        while(routeVisualGroup.children.length > 0) routeVisualGroup.remove(routeVisualGroup.children[0]);
+        
+        // Draw all saved goals
+        const allGoals = [...currentRouteData.goals];
+        // CRITICAL: Also draw the goal currently being labeled for real-time feedback
+        if (currentGoal && currentGoal.pose) {
+            allGoals.push(currentGoal);
+        }
+
+        if (allGoals.length === 0) return;
+
+        const sphereGeo = new THREE.SphereGeometry(0.1, 12, 12);
+        const goalMat = new THREE.MeshBasicMaterial({ color: 0x00ffcc });
+        const wpMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x00ffcc, linewidth: 1, transparent: true, opacity: 0.5 });
+
+        allGoals.forEach((g, gIdx) => {
+            const positions = [];
+            const goalLetter = g.name ? g.name.toUpperCase() : "?";
+
+            // Add waypoints
+            g.waypoints.forEach((wp, wIdx) => {
+                const mesh = new THREE.Mesh(sphereGeo, wpMat);
+                mesh.position.set(wp.x, wp.y, 0.05);
+                routeVisualGroup.add(mesh);
+                positions.push(wp.x, wp.y, 0.05);
+
+                // Add Waypoint Number Label (e.g. "1")
+                const label = makeTextSprite((wIdx+1).toString(), { fontsize: 24 });
+                label.position.set(wp.x, wp.y, 0.25);
+                label.scale.set(0.3, 0.15, 1);
+                routeVisualGroup.add(label);
+            });
+
+            // Add goal
+            if (g.pose) {
+                const gMesh = new THREE.Mesh(sphereGeo, goalMat);
+                gMesh.position.set(g.pose.x, g.pose.y, 0.05);
+                routeVisualGroup.add(gMesh);
+                positions.push(g.pose.x, g.pose.y, 0.05);
+
+                // Add Goal Letter Label (e.g. "A")
+                const gLabel = makeTextSprite(goalLetter, { fontsize: 40 });
+                gLabel.position.set(g.pose.x, g.pose.y, 0.35);
+                routeVisualGroup.add(gLabel);
+            }
+
+            // Create line sequence
+            if (positions.length > 3) {
+                const geo = new THREE.BufferGeometry();
+                const posArray = new Float32Array(positions);
+                if (geo.setAttribute) geo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+                else if (geo.addAttribute) geo.addAttribute('position', new THREE.BufferAttribute(posArray, 3));
+                routeVisualGroup.add(new THREE.Line(geo, lineMat));
+            }
+        });
+    }
+
+    function showPrompt(html, actions) {
+        const box = document.createElement('div');
+        box.className = 'modal-prompt';
+        box.style.cssText = "position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#222;border:2px solid #00ffcc;padding:25px;z-index:100001;color:#fff;border-radius:10px;text-align:center;box-shadow:0 0 20px rgba(0,255,204,0.3);";
+        box.innerHTML = html;
+        document.body.appendChild(box);
+
+        Object.keys(actions).forEach(id => {
+            const btn = box.querySelector('#' + id);
+            if (btn) btn.onclick = () => { document.body.removeChild(box); actions[id](); };
+        });
+    }
+
+    function startRouteLabeling() {
+        currentRouteData = { goals: [] };
+        drawRouteVisuals();
+        labelingState = 'goal';
+        setTool('route_label');
+        alert("【开始路线标点】\n1. 请在地图上点击标出第一个主目标点 (A)\n2. 标好后会提示您是否添加辅助导航点");
+    }
+
+    // 7. Multi-point Patrol (多点无缝巡航)
     let patrolPoints = [];
     let isPatrolling = false;
     let currentPatrolIndex = 0;
@@ -230,7 +353,11 @@ window.onload = function () {
         if (interactionArrow.cone && interactionArrow.cone.material) {
             interactionArrow.cone.material.color.setHex(0x00ff00);
         }
-        interactionArrow.visible = true;
+        if (currentTool === 'route_label') {
+            interactionArrow.visible = (labelingState === 'goal');
+        } else {
+            interactionArrow.visible = true;
+        }
     });
 
     toolOverlay.addEventListener('pointermove', (e) => {
@@ -388,6 +515,58 @@ window.onload = function () {
             }));
             console.log("-> 已发送 2D 导航目标");
         }
+        if (currentTool === 'route_label') {
+            const dir = new THREE.Vector3().subVectors(endPos, dragStartPos);
+            dir.z = 0;
+            let yaw = Math.atan2(dir.y, dir.x);
+            if (dir.length() < 0.02) yaw = 0;
+            const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), yaw);
+
+            if (labelingState === 'goal') {
+                const goalName = String.fromCharCode(65 + currentRouteData.goals.length); // A, B, C...
+                currentGoal = { name: goalName.toLowerCase(), pose: { x: dragStartPos.x, y: dragStartPos.y, z: 0, qx: q.x, qy: q.y, qz: q.z, qw: q.w }, waypoints: [] };
+                drawRouteVisuals(); // Show the new goal point
+                
+                showPrompt(`<h3>📍 目标点 ${goalName} 已标定</h3><p>是否需要为 ${goalName} 点添加辅助导航点？<br/>(让小车先绕路经过某些点，最终再到达 ${goalName})</p>
+                    <div style="display:flex;gap:10px;margin-top:20px;">
+                        <button id="p-add-wp" class="btn btn-primary" style="flex:1">需要添加辅助点</button>
+                        <button id="p-next-goal" class="btn" style="flex:1">不需要，标下一个主点</button>
+                        <button id="p-finish" class="btn" style="flex:1;background:#4caf50;color:#fff;border:none;">全部标完并保存</button>
+                    </div>`, {
+                    'p-add-wp': () => { labelingState = 'waypoint'; },
+                    'p-next-goal': () => { currentRouteData.goals.push(currentGoal); currentGoal = null; drawRouteVisuals(); labelingState = 'goal'; },
+                    'p-finish': () => { currentRouteData.goals.push(currentGoal); currentGoal = null; finalizeRoute(); }
+                });
+            } else if (labelingState === 'waypoint') {
+                currentGoal.waypoints.push({ x: dragStartPos.x, y: dragStartPos.y, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
+                drawRouteVisuals();
+                const wpIdx = currentGoal.waypoints.length;
+                showPrompt(`<h3>✨ 辅助点 ${wpIdx} 已添加</h3><p>您想继续为 ${currentGoal.name.toUpperCase()} 添加辅助点，还是结束？</p>
+                    <div style="display:flex;gap:10px;margin-top:20px;">
+                        <button id="p-wp-cont" class="btn btn-primary" style="flex:1">继续添加</button>
+                        <button id="p-wp-done" class="btn" style="flex:1">结束该组辅助点</button>
+                    </div>`, {
+                    'p-wp-cont': () => { labelingState = 'waypoint'; },
+                    'p-wp-done': () => { 
+                        const finishedName = currentGoal ? currentGoal.name.toUpperCase() : "";
+                        currentRouteData.goals.push(currentGoal); 
+                        currentGoal = null;
+                        drawRouteVisuals();
+                        showPrompt(`<h3>主点 ${finishedName} 的分组已完成</h3><p>还要继续在地图上标下一个大点（如点位B）吗？</p>
+                            <div style="display:flex;gap:10px;margin-top:20px;">
+                                <button id="p-go-next" class="btn btn-primary" style="flex:1">标下一个主点</button>
+                                <button id="p-go-finish" class="btn" style="flex:1;background:#4caf50;color:#fff;border:none;">标完了，保存路线</button>
+                            </div>`, {
+                            'p-go-next': () => { labelingState = 'goal'; },
+                            'p-go-finish': () => { finalizeRoute(); }
+                        });
+                    }
+                });
+            }
+            interactionArrow.visible = false;
+            return;
+        }
+
         setTool('none'); // 发完自动归位
     });
 
@@ -467,6 +646,58 @@ window.onload = function () {
     safeUI('btn-nav-goal', el => el.onclick = () => setTool('goal'));
     safeUI('btn-clear-noise', el => el.onclick = () => setTool('clear_noise'));
     safeUI('btn-patrol-add', el => el.onclick = () => setTool('patrol_add'));
+
+    safeUI('btn-route-label', el => el.onclick = startRouteLabeling);
+
+    function updateRouteList() {
+        listRoutesSrv.callService(new ROSLIB.ServiceRequest({}), (res) => {
+            if (res.success) {
+                safeUI('select-routes', select => {
+                    select.innerHTML = '<option value="">-- 选择已有路线 --</option>';
+                    res.routes.forEach(r => {
+                        const opt = document.createElement('option');
+                        opt.value = r; opt.innerText = r;
+                        select.appendChild(opt);
+                    });
+                });
+            }
+        });
+    }
+
+    function finalizeRoute() {
+        setTool('none');
+        labelingState = 'none';
+        const name = prompt("请输入此导航路线组的名称：", "route_" + new Date().getHours() + new Date().getMinutes());
+        if (name) {
+            saveRouteSrv.callService(new ROSLIB.ServiceRequest({ route_name: name, route_json: JSON.stringify(currentRouteData) }), (res) => {
+                alert(res.message);
+                if (res.success) {
+                    updateRouteList(); // Refresh list after saving
+                }
+            });
+        }
+    }
+
+    safeUI('btn-load-route', el => el.onclick = () => {
+        const name = document.getElementById('select-routes').value;
+        if (name) loadRouteSrv.callService(new ROSLIB.ServiceRequest({ route_name: name }), res => alert(res.message));
+    });
+
+    safeUI('btn-delete-route', el => el.onclick = () => {
+        const name = document.getElementById('select-routes').value;
+        if (name && confirm("确定要删除路线 [" + name + "] 吗？")) {
+            deleteRouteSrv.callService(new ROSLIB.ServiceRequest({ route_name: name }), res => { alert(res.message); updateRouteList(); });
+        }
+    });
+
+    safeUI('btn-execute-goal', el => el.onclick = () => {
+        const goalName = document.getElementById('input-goal-name').value;
+        if (!goalName) { alert("司令，请输入要执行的目标名称（如 A, B 或 C）"); return; }
+        executeGoalSrv.callService(new ROSLIB.ServiceRequest({ goal_name: goalName }), res => {
+            if (res.success) document.getElementById('btn-execute-goal').innerHTML = "🚀 运行中...";
+            else alert("启动失败: " + res.message);
+        });
+    });
 
     safeUI('btn-patrol-clear', el => el.onclick = () => {
         isPatrolling = false;
