@@ -1,4 +1,4 @@
-image: /home/wheeltec/wheeltec_robot/src/openclaw_wheeltec/scripts/../maps/map.pgm
+image: /home/ucar/ucar_ws/src/openclaw_ucar/maps/my_map.pgm
 resolution: 0.050000
 origin: [-5.000000, -18.400000, 0.000000]
 negate: 0

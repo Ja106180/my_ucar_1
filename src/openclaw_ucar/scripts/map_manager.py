@@ -227,16 +227,26 @@ class MapManager:
                 pgm_filename = os.path.basename(original_image)
                 potential_path = os.path.join(os.path.dirname(yaml_path), pgm_filename)
                 
+                # FALLBACK: Also try to see if there's a .pgm with the SAME name as the .yaml
+                yaml_basename = os.path.basename(yaml_path).replace('.yaml', '')
+                fallback_path = os.path.join(os.path.dirname(yaml_path), yaml_basename + ".pgm")
+
+                target_pgm = None
                 if os.path.exists(potential_path):
+                    target_pgm = pgm_filename
+                elif os.path.exists(fallback_path):
+                    target_pgm = yaml_basename + ".pgm"
+
+                if target_pgm:
                     rospy.loginfo("Self-Healing: Repairing broken map path in %s", os.path.basename(yaml_path))
                     rospy.loginfo("From: %s", original_image)
-                    rospy.loginfo("To: %s (Relative)", pgm_filename)
+                    rospy.loginfo("To: %s (Relative)", target_pgm)
                     # We use relative path (just the filename) as it is most portable
-                    content['image'] = pgm_filename
+                    content['image'] = target_pgm
                     with open(yaml_path, 'w') as f:
                         yaml.dump(content, f, default_flow_style=False)
                 else:
-                    rospy.logwarn("Self-Healing: Could not find image file %s anywhere near the YAML.", pgm_filename)
+                    rospy.logwarn("Self-Healing: Could not find any valid .pgm file for %s", os.path.basename(yaml_path))
         except Exception as e:
             rospy.logerr("Self-Healing: Failed to repair YAML: %s", str(e))
 
