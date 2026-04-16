@@ -111,6 +111,9 @@ class MapManager:
         if not os.path.exists(map_path):
             return LoadMapResponse(success=False, message="Map file not found.")
             
+        # Repair YAML image path before loading
+        self._repair_yaml_path(map_path)
+            
         try:
             # Stop mapping if running
             if self.mapping_process:
@@ -199,6 +202,36 @@ class MapManager:
             
         except Exception as e:
             return ClearRegionResponse(success=False, message=str(e))
+
+    def _repair_yaml_path(self, yaml_path):
+        """Automatically fix the 'image' path in map YAML files if it is broken."""
+        try:
+            with open(yaml_path, 'r') as f:
+                content = yaml.safe_load(f)
+            
+            if not content or 'image' not in content:
+                return
+
+            original_image = content['image']
+            
+            # If the path points to something non-existent, try to fix it
+            if not os.path.exists(original_image):
+                # Try to find the .pgm in the same directory as the .yaml
+                pgm_filename = os.path.basename(original_image)
+                potential_path = os.path.join(os.path.dirname(yaml_path), pgm_filename)
+                
+                if os.path.exists(potential_path):
+                    rospy.loginfo("Self-Healing: Repairing broken map path in %s", os.path.basename(yaml_path))
+                    rospy.loginfo("From: %s", original_image)
+                    rospy.loginfo("To: %s (Relative)", pgm_filename)
+                    # We use relative path (just the filename) as it is most portable
+                    content['image'] = pgm_filename
+                    with open(yaml_path, 'w') as f:
+                        yaml.dump(content, f, default_flow_style=False)
+                else:
+                    rospy.logwarn("Self-Healing: Could not find image file %s anywhere near the YAML.", pgm_filename)
+        except Exception as e:
+            rospy.logerr("Self-Healing: Failed to repair YAML: %s", str(e))
 
     # --- Route Management ---
 
