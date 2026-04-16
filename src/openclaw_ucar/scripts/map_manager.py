@@ -46,7 +46,32 @@ class MapManager:
         rospy.Service('~delete_route', DeleteRoute, self.handle_delete_route)
         
         rospy.loginfo("Map Manager started. Directory: %s", self.maps_dir)
+        
+        # Auto-load first map if available
+        self._auto_load_first_map()
+        
         rospy.spin()
+
+    def _auto_load_first_map(self):
+        """Pick the first map in the maps directory and load it automatically."""
+        try:
+            files = os.listdir(self.maps_dir)
+            maps = sorted([f.replace('.yaml', '') for f in files if f.endswith('.yaml')])
+            
+            if maps:
+                first_map = maps[0]
+                rospy.loginfo("Auto-loading first found map: %s", first_map)
+                
+                # Mock a request object for handle_load_map
+                class MockRequest:
+                    def __init__(self, name):
+                        self.map_name = name
+                
+                self.handle_load_map(MockRequest(first_map))
+            else:
+                rospy.logwarn("No maps found in %s. Please create/scan a map first.", self.maps_dir)
+        except Exception as e:
+            rospy.logerr("Error during auto-load map: %s", str(e))
 
     def handle_list_maps(self, req):
         files = os.listdir(self.maps_dir)
