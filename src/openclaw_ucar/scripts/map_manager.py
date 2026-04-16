@@ -49,11 +49,16 @@ class MapManager:
         
         # Auto-load first map if available (Prioritize my_map)
         rospy.Timer(rospy.Duration(2.0), self._auto_load_timer_cb, oneshot=True)
+        # Auto-load first route if available (after map load)
+        rospy.Timer(rospy.Duration(5.0), self._auto_load_route_timer_cb, oneshot=True)
         
         rospy.spin()
 
     def _auto_load_timer_cb(self, event):
         self._auto_load_first_map()
+
+    def _auto_load_route_timer_cb(self, event):
+        self._auto_load_first_route()
 
     def handle_list_maps(self, req):
         files = os.listdir(self.maps_dir)
@@ -260,6 +265,25 @@ class MapManager:
             return DeleteRouteResponse(success=False, message="Route not found.")
         except Exception as e:
             return DeleteRouteResponse(success=False, message="Delete error: " + str(e))
+
+    def _auto_load_first_route(self):
+        """Find the first saved route and load it automatically."""
+        try:
+            files = os.listdir(self.routes_dir)
+            routes = sorted([f.replace('.json', '') for f in files if f.endswith('.json')])
+            if routes:
+                first_route = routes[0]
+                rospy.loginfo("Auto-loading route: %s", first_route)
+                
+                class MockRequest:
+                    def __init__(self, name):
+                        self.route_name = name
+                
+                self.handle_load_route(MockRequest(first_route))
+            else:
+                rospy.loginfo("No routes found to auto-load.")
+        except Exception as e:
+            rospy.logerr("Error auto-loading route: %s", str(e))
 
 if __name__ == '__main__':
     try:

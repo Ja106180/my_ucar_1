@@ -11,6 +11,7 @@ window.onload = function () {
     ros.on('connection', () => {
         safeUI('conn-status', el => { el.innerText = '在线'; el.className = 'status-badge online'; });
         updateMapList();
+        updateRouteList();
     });
     ros.on('error', () => safeUI('conn-status', el => { el.innerText = '连接错误'; el.className = 'status-badge offline'; }));
     ros.on('close', () => safeUI('conn-status', el => { el.innerText = '离线'; el.className = 'status-badge offline'; }));
@@ -729,6 +730,17 @@ window.onload = function () {
     let activeJoysticks = 0;
     const inputL = document.getElementById('input-linear');
     const inputA = document.getElementById('input-angular');
+
+    // Subscribe to Active Route for Visualization
+    const activeRouteSub = new ROSLIB.Topic({ ros: ros, name: '/openclaw/active_route', messageType: 'std_msgs/String' });
+    activeRouteSub.subscribe((msg) => {
+        try {
+            const data = JSON.parse(msg.data);
+            currentRouteData = data;
+            drawRouteVisuals();
+            console.log("-> 自动驾驶路线已同步并渲染完毕");
+        } catch(e) { console.error("解析路线数据失败:", e); }
+    });
 
     try {
         const lZone = document.getElementById('joystick-left');
