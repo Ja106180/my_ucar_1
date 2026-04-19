@@ -23,7 +23,7 @@
 
 
 
-    <param name="recovery_behavior_enabled" value="false" />
+    <param name="recovery_behavior_enabled" value="true" />
 
   
   </node>
