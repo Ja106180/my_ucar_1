@@ -14,7 +14,7 @@
     <param name="controller_patience"  value="1.0" />
 
 
-    <param name="clearing_rotation_allowed" value="true" /> <!-- 允许转圈清理障碍 -->
+    <param name="clearing_rotation_allowed" value="false" /> <!-- 禁止转圈清理障碍 -->
     <param name="recovery_behavior_patience" value="0.1" />
     
 
@@ -23,7 +23,7 @@
 
 
 
-    <param name="recovery_behavior_enabled" value="true" />
+    <param name="recovery_behavior_enabled" value="false" />
 
   
   </node>
