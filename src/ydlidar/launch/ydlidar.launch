@@ -11,7 +11,7 @@
     <param name="range_max"    type="double" value="4.5" />
     <param name="ignore_array" type="string" value="" />
     <param name="samp_rate"    type="int"    value="9"/>
-    <param name="frequency"    type="double" value="12"/>
+    <param name="frequency"    type="double" value="15"/>
     <remap from="scan" to="lidar/scan" />
   </node>
   <node pkg="tf" type="static_transform_publisher" name="base_link_to_laser"
