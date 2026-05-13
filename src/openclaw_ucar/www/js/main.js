@@ -724,12 +724,17 @@ window.onload = function () {
         console.log("[巡航系统] 🚀 引擎点火！自动驾驶向着第 1 个点破浪...");
     });
 
-    // 6. Dual Joystick
+    // 6. Dual Joystick & Keyboard Control
     const cmdVelTopic = new ROSLIB.Topic({ ros: ros, name: '/cmd_vel', messageType: 'geometry_msgs/Twist' });
     let moveVel = { x: 0, y: 0, r: 0 };
     let activeJoysticks = 0;
     const inputL = document.getElementById('input-linear');
     const inputA = document.getElementById('input-angular');
+
+    // 键盘控制状态
+    const keysPressed = {};
+    window.addEventListener('keydown', (e) => { keysPressed[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', (e) => { keysPressed[e.key.toLowerCase()] = false; });
 
     // Subscribe to Active Route for Visualization
     const activeRouteSub = new ROSLIB.Topic({ ros: ros, name: '/openclaw/active_route', messageType: 'std_msgs/String' });
@@ -753,7 +758,7 @@ window.onload = function () {
                 moveVel.y = -Math.cos(data.angle.radian) * dist * max;
             });
             managerL.on('start', () => activeJoysticks++);
-            managerL.on('end', () => { activeJoysticks--; moveVel.x = 0; moveVel.y = 0; if (activeJoysticks <= 0) sendStop(); });
+            managerL.on('end', () => { activeJoysticks--; moveVel.x = 0; moveVel.y = 0; });
         }
         const rZone = document.getElementById('joystick-right');
         if (rZone) {
@@ -764,12 +769,37 @@ window.onload = function () {
                 moveVel.r = -Math.cos(data.angle.radian) * dist * max;
             });
             managerR.on('start', () => activeJoysticks++);
-            managerR.on('end', () => { activeJoysticks--; moveVel.r = 0; if (activeJoysticks <= 0) sendStop(); });
+            managerR.on('end', () => { activeJoysticks--; moveVel.r = 0; });
         }
     } catch(e) { console.error(e); }
 
     function sendStop() { cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } })); }
-    setInterval(() => { if (activeJoysticks > 0) cmdVelTopic.publish(new ROSLIB.Message({ linear: { x: moveVel.x, y: moveVel.y, z: 0 }, angular: { x: 0, y: 0, z: moveVel.r } })); }, 50);
+    
+    let isMoving = false;
+    setInterval(() => {
+        let kbX = 0, kbY = 0;
+        // 只有当焦点不在输入框时才响应键盘
+        if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+            const maxL = (inputL ? parseFloat(inputL.value) : 0.2) || 0.2;
+            if (keysPressed['w'] || keysPressed['arrowup']) kbX += maxL;
+            if (keysPressed['s'] || keysPressed['arrowdown']) kbX -= maxL;
+            if (keysPressed['a'] || keysPressed['arrowleft']) kbY += maxL;
+            if (keysPressed['d'] || keysPressed['arrowright']) kbY -= maxL;
+        }
+
+        const currentMoving = (activeJoysticks > 0 || kbX !== 0 || kbY !== 0);
+
+        if (currentMoving) {
+            cmdVelTopic.publish(new ROSLIB.Message({
+                linear: { x: moveVel.x + kbX, y: moveVel.y + kbY, z: 0 },
+                angular: { x: 0, y: 0, z: moveVel.r }
+            }));
+            isMoving = true;
+        } else if (isMoving) {
+            sendStop();
+            isMoving = false;
+        }
+    }, 50);
 
     // 7. Video & Services
     const video = document.getElementById('video-feed');
