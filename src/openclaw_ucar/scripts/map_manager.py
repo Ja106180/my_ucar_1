@@ -50,7 +50,7 @@ class MapManager:
         # Auto-load first map if available (Prioritize my_map)
         rospy.Timer(rospy.Duration(2.0), self._auto_load_timer_cb, oneshot=True)
         # Auto-load first route if available (after map load)
-        rospy.Timer(rospy.Duration(5.0), self._auto_load_route_timer_cb, oneshot=True)
+        # rospy.Timer(rospy.Duration(5.0), self._auto_load_route_timer_cb, oneshot=True)
         
         rospy.spin()
 
