@@ -18,7 +18,7 @@
     <param name="recovery_behavior_patience" value="0.1" />
     
 
-    <param name="max_recovery_attempts" value="-1" />  <!-- 关键：-1=无限重试（直到导航成功），默认是3次 -->
+    <param name="max_recovery_attempts" value="3" />  <!-- 关键：改为3次，防止被堵死时无限转圈，默认是3次 -->
     <param name="conservative_reset_dist" value="0.3" />  <!-- 清理代价地图的范围（0.3米），配合循环清理 -->
 
 
