@@ -950,37 +950,98 @@ window.onload = function () {
             overlay.style.zIndex = '99999';
             overlay.style.overflow = 'hidden';
             overlay.style.opacity = '1';
+            overlay.style.background = 'radial-gradient(circle, rgba(255, 51, 102, 0.08) 0%, rgba(0, 0, 0, 0) 75%)';
+            overlay.style.transition = 'opacity 1.0s ease-out';
             document.body.appendChild(overlay);
         }
         
-        const heartEmojis = ['❤', '💖', '💗', '💕', '🌹', '🌸'];
+        // Inject heartBeat animation CSS
+        let styleNode = document.getElementById('heart-dance-style');
+        if (!styleNode) {
+            styleNode = document.createElement('style');
+            styleNode.id = 'heart-dance-style';
+            styleNode.innerHTML = `
+                @keyframes heartBeat {
+                    0% { transform: translate(-50%, -50%) scale(0.9); filter: drop-shadow(0 0 10px rgba(255, 51, 102, 0.5)); }
+                    100% { transform: translate(-50%, -50%) scale(1.15); filter: drop-shadow(0 0 25px rgba(255, 51, 102, 0.9)); }
+                }
+            `;
+            document.head.appendChild(styleNode);
+        }
+
+        // Create the large pulsing central heart
+        let centerHeart = document.createElement('div');
+        centerHeart.id = 'center-pulse-heart';
+        centerHeart.style.position = 'absolute';
+        centerHeart.style.top = '50%';
+        centerHeart.style.left = '50%';
+        centerHeart.style.transform = 'translate(-50%, -50%)';
+        centerHeart.style.textAlign = 'center';
+        centerHeart.style.userSelect = 'none';
+        centerHeart.style.pointerEvents = 'none';
+        centerHeart.style.zIndex = '9999';
+        centerHeart.style.transition = 'opacity 1s ease-out';
+        centerHeart.style.opacity = '0';
+        centerHeart.style.animation = 'heartBeat 1.2s infinite alternate ease-in-out';
         
+        centerHeart.innerHTML = `
+            <div style="font-size: 180px; color: #ff3366; position: relative; line-height: 1; filter: drop-shadow(0 0 15px rgba(255, 51, 102, 0.6));">
+                ❤
+                <div style="position: absolute; top: 48%; left: 50%; transform: translate(-50%, -50%); font-size: 26px; font-weight: bold; color: #ffffff; text-shadow: 0 0 8px rgba(0,0,0,0.6); width: 220px; font-family: 'Microsoft YaHei', sans-serif; letter-spacing: 2px;">
+                    520 💖 小玲
+                </div>
+            </div>
+        `;
+        overlay.appendChild(centerHeart);
+        
+        // Fade in central heart smoothly
+        setTimeout(() => {
+            centerHeart.style.opacity = '1';
+        }, 100);
+        
+        // Denser particle pool containing both Emojis and '小玲' and '520' text
+        const pool = ['❤', '💖', '💗', '💕', '🌹', '🌸', '小玲', '520', '小玲', '520'];
+        
+        // Spawn interval - every 120ms for super rich heart shower!
         heartInterval = setInterval(() => {
             const heart = document.createElement('div');
-            heart.innerText = heartEmojis[Math.floor(Math.random() * heartEmojis.length)];
+            const item = pool[Math.floor(Math.random() * pool.length)];
+            heart.innerText = item;
             heart.style.position = 'absolute';
-            heart.style.bottom = '-50px';
+            heart.style.bottom = '-60px';
             heart.style.left = Math.random() * 100 + 'vw';
-            heart.style.fontSize = (Math.random() * 20 + 20) + 'px';
-            heart.style.color = '#ff3366';
+            
+            // Dynamic sizing and glowing styles
+            if (item === '小玲' || item === '520') {
+                heart.style.fontSize = (Math.random() * 12 + 22) + 'px';
+                heart.style.color = '#ff3366';
+                heart.style.fontWeight = 'bold';
+                heart.style.textShadow = '0 0 10px rgba(255, 51, 102, 0.8), 0 0 20px rgba(255, 102, 153, 0.4)';
+                heart.style.fontFamily = "'Microsoft YaHei', sans-serif";
+            } else {
+                heart.style.fontSize = (Math.random() * 20 + 20) + 'px';
+                heart.style.color = '#ff3366';
+            }
+            
             heart.style.opacity = Math.random() * 0.5 + 0.5;
             heart.style.userSelect = 'none';
             heart.style.pointerEvents = 'none';
             
-            const duration = Math.random() * 3 + 3; // 3 to 6 seconds
+            const duration = Math.random() * 3 + 3.5; // 3.5 to 6.5 seconds
             heart.style.transition = 'transform ' + duration + 's linear, opacity ' + duration + 's ease-out';
             
             overlay.appendChild(heart);
             
             setTimeout(() => {
-                heart.style.transform = 'translateY(-110vh) translateX(' + (Math.random() * 200 - 100) + 'px) rotate(' + (Math.random() * 360) + 'deg)';
+                // Rising up and spinning
+                heart.style.transform = 'translateY(-110vh) translateX(' + (Math.random() * 300 - 150) + 'px) rotate(' + (Math.random() * 360) + 'deg)';
                 heart.style.opacity = '0';
             }, 50);
             
             setTimeout(() => {
                 heart.remove();
             }, duration * 1000 + 100);
-        }, 300);
+        }, 120);
     }
 
     function stopFloatingHearts() {
