@@ -934,9 +934,14 @@ window.onload = function () {
 
     let isHeartActive = false;
     let heartInterval = null;
+    let currentVisualMode = 'galaxy'; // 'galaxy', 'balloons', 'bounce'
+    let modeInterval = null;
+    let spawnInterval = null;
+    let bounceParticles = [];
+    let bounceAnimationId = null;
 
     function startFloatingHearts() {
-        if (heartInterval) return;
+        if (spawnInterval) return;
         let overlay = document.getElementById('hearts-overlay');
         if (!overlay) {
             overlay = document.createElement('div');
@@ -950,13 +955,12 @@ window.onload = function () {
             overlay.style.zIndex = '99999';
             overlay.style.overflow = 'hidden';
             overlay.style.opacity = '1';
-            // Deep dreamy soft-glowing violet-pink gradient
             overlay.style.background = 'radial-gradient(circle, rgba(255, 51, 102, 0.15) 0%, rgba(123, 44, 191, 0.08) 60%, rgba(0, 0, 0, 0) 90%)';
-            overlay.style.transition = 'opacity 1.5s ease-out';
+            overlay.style.transition = 'opacity 1.5s ease-out, background 1.5s ease-in-out';
             document.body.appendChild(overlay);
         }
         
-        // Inject rich CSS keyframe animations (heartBeat, colorShift)
+        // Inject rich CSS keyframe animations (heartBeat, colorShift, balloonSway)
         let styleNode = document.getElementById('heart-dance-style');
         if (!styleNode) {
             styleNode = document.createElement('style');
@@ -971,11 +975,15 @@ window.onload = function () {
                     50% { color: #ff99bb; text-shadow: 0 0 22px #ff99bb, 0 0 40px #ff3366; }
                     100% { color: #ffcc00; text-shadow: 0 0 18px #ffcc00, 0 0 30px #ffffff; }
                 }
+                @keyframes balloonSway {
+                    0% { margin-left: -20px; transform: rotate(-5deg); }
+                    100% { margin-left: 20px; transform: rotate(5deg); }
+                }
             `;
             document.head.appendChild(styleNode);
         }
 
-        // Create the large pulsing central heart (Only containing "小玲" now, with massive neon text-shadow)
+        // Central glowing pulsing heart card
         let centerHeart = document.createElement('div');
         centerHeart.id = 'center-pulse-heart';
         centerHeart.style.position = 'absolute';
@@ -1000,81 +1008,246 @@ window.onload = function () {
         `;
         overlay.appendChild(centerHeart);
         
-        // Fade in central heart smoothly
         setTimeout(() => {
             centerHeart.style.opacity = '1';
         }, 100);
-        
-        // Denser, ultra-flowery particle pool containing Emojis, Sparks, and '小玲' text
-        const pool = ['❤', '💖', '💗', '💕', '🌹', '🌸', '✨', '✨', '小玲', '小玲'];
-        
-        // Spawn interval - ultra fast (every 60ms) for high-density magical 360-degree screen saturation!
-        heartInterval = setInterval(() => {
-            const heart = document.createElement('div');
-            const item = pool[Math.floor(Math.random() * pool.length)];
-            heart.innerText = item;
-            
-            // Randomly position ALL OVER THE SCREEN initially!
-            heart.style.position = 'absolute';
-            heart.style.left = Math.random() * 100 + 'vw';
-            heart.style.top = Math.random() * 100 + 'vh';
-            
-            // Start fully transparent and small
-            heart.style.opacity = '0';
-            heart.style.transform = 'scale(0.1) rotate(0deg)';
-            
-            // Dynamic styling and glowing styles
-            if (item === '小玲') {
-                heart.style.fontSize = (Math.random() * 16 + 24) + 'px'; // larger text
-                heart.style.fontWeight = 'bold';
-                heart.style.animation = 'colorShift 2.5s infinite alternate ease-in-out';
-                heart.style.fontFamily = "'Microsoft YaHei', sans-serif";
-            } else if (item === '✨') {
-                // Shiny gold stars
-                heart.style.fontSize = (Math.random() * 16 + 16) + 'px';
-                heart.style.color = '#ffcc00';
-                heart.style.textShadow = '0 0 10px #ffcc00, 0 0 20px #ffffff';
+
+        // 5 Seconds Stage-Show Mode Switcher! (Galaxy -> Balloons -> Bounce)
+        currentVisualMode = 'galaxy';
+        modeInterval = setInterval(() => {
+            if (currentVisualMode === 'galaxy') {
+                currentVisualMode = 'balloons';
+                stopBounceEngine();
+                overlay.style.background = 'radial-gradient(circle, rgba(255, 102, 153, 0.12) 0%, rgba(255, 51, 102, 0.05) 60%, rgba(0, 0, 0, 0) 90%)';
+            } else if (currentVisualMode === 'balloons') {
+                currentVisualMode = 'bounce';
+                overlay.style.background = 'radial-gradient(circle, rgba(123, 44, 191, 0.15) 0%, rgba(255, 51, 102, 0.05) 60%, rgba(0, 0, 0, 0) 90%)';
+                startBounceEngine();
             } else {
-                // Heart particles
-                heart.style.fontSize = (Math.random() * 22 + 20) + 'px';
-                heart.style.color = '#ff3366';
-                heart.style.textShadow = '0 0 8px rgba(255, 51, 102, 0.6)';
+                currentVisualMode = 'galaxy';
+                stopBounceEngine();
+                overlay.style.background = 'radial-gradient(circle, rgba(255, 51, 102, 0.15) 0%, rgba(123, 44, 191, 0.08) 60%, rgba(0, 0, 0, 0) 90%)';
+            }
+        }, 5000);
+        
+        // Spawn loop for galaxy and balloon particles
+        const pool = ['❤', '💖', '💗', '💕', '🌹', '🌸', '✨', '✨', '小玲', '小玲'];
+        spawnInterval = setInterval(() => {
+            if (currentVisualMode === 'galaxy') {
+                spawnGalaxyParticle(pool, overlay);
+            } else if (currentVisualMode === 'balloons') {
+                spawnBalloonParticle(overlay);
+            }
+        }, 70);
+
+        window.addEventListener('mousemove', triggerCursorTrail);
+    }
+
+    function spawnGalaxyParticle(pool, overlay) {
+        const heart = document.createElement('div');
+        const item = pool[Math.floor(Math.random() * pool.length)];
+        heart.innerText = item;
+        heart.className = 'galaxy-pt';
+        
+        heart.style.position = 'absolute';
+        heart.style.left = Math.random() * 100 + 'vw';
+        heart.style.top = Math.random() * 100 + 'vh';
+        heart.style.opacity = '0';
+        heart.style.transform = 'scale(0.1) rotate(0deg)';
+        
+        if (item === '小玲') {
+            heart.style.fontSize = (Math.random() * 16 + 24) + 'px';
+            heart.style.fontWeight = 'bold';
+            heart.style.animation = 'colorShift 2.5s infinite alternate ease-in-out';
+            heart.style.fontFamily = "'Microsoft YaHei', sans-serif";
+        } else if (item === '✨') {
+            heart.style.fontSize = (Math.random() * 16 + 16) + 'px';
+            heart.style.color = '#ffcc00';
+            heart.style.textShadow = '0 0 10px #ffcc00, 0 0 20px #ffffff';
+        } else {
+            heart.style.fontSize = (Math.random() * 22 + 20) + 'px';
+            heart.style.color = '#ff3366';
+            heart.style.textShadow = '0 0 8px rgba(255, 51, 102, 0.6)';
+        }
+        
+        heart.style.userSelect = 'none';
+        heart.style.pointerEvents = 'none';
+        
+        const duration = Math.random() * 2.5 + 3.0;
+        heart.style.transition = 'all ' + duration + 's cubic-bezier(0.1, 0.5, 0.2, 1)';
+        overlay.appendChild(heart);
+        
+        setTimeout(() => {
+            heart.style.opacity = Math.random() * 0.7 + 0.3;
+            const dx = Math.random() * 400 - 200;
+            const dy = Math.random() * 400 - 200;
+            const scale = Math.random() * 1.3 + 0.6;
+            const rot = Math.random() * 720 - 360;
+            heart.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) scale(' + scale + ') rotate(' + rot + 'deg)';
+        }, 30);
+        
+        setTimeout(() => {
+            heart.style.transition = 'opacity 0.8s ease-out';
+            heart.style.opacity = '0';
+            setTimeout(() => heart.remove(), 800);
+        }, (duration - 0.8) * 1000);
+    }
+
+    function spawnBalloonParticle(overlay) {
+        const balloon = document.createElement('div');
+        balloon.className = 'balloon-pt';
+        
+        const models = [
+            { text: '🎈 小玲', size: 48, color: '#ff3366', shadow: '0 0 15px rgba(255, 51, 102, 0.6)' },
+            { text: '💖', size: 68, color: '#ff6699', shadow: '0 0 20px rgba(255, 102, 153, 0.7)' },
+            { text: '🌸', size: 58, color: '#ff99bb', shadow: '0 0 15px rgba(255, 153, 187, 0.5)' },
+            { text: '💕', size: 62, color: '#ff0055', shadow: '0 0 25px rgba(255, 0, 85, 0.6)' }
+        ];
+        const m = models[Math.floor(Math.random() * models.length)];
+        
+        balloon.innerText = m.text;
+        balloon.style.position = 'absolute';
+        balloon.style.bottom = '-100px';
+        balloon.style.left = Math.random() * 100 + 'vw';
+        balloon.style.fontSize = m.size + 'px';
+        balloon.style.color = m.color;
+        balloon.style.textShadow = m.shadow;
+        balloon.style.fontWeight = 'bold';
+        balloon.style.fontFamily = "'Microsoft YaHei', sans-serif";
+        balloon.style.userSelect = 'none';
+        balloon.style.pointerEvents = 'none';
+        
+        balloon.style.animation = 'balloonSway ' + (Math.random() * 1.5 + 2.0) + 's infinite alternate ease-in-out';
+        
+        const duration = Math.random() * 3.0 + 4.5;
+        balloon.style.transition = 'top ' + duration + 's cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity ' + duration + 's ease-in-out';
+        overlay.appendChild(balloon);
+        
+        setTimeout(() => {
+            balloon.style.top = '-150px';
+            balloon.style.opacity = '1';
+        }, 50);
+        
+        setTimeout(() => {
+            balloon.remove();
+        }, duration * 1000 + 100);
+    }
+
+    function startBounceEngine() {
+        const overlay = document.getElementById('hearts-overlay');
+        if (!overlay) return;
+        
+        stopBounceEngine();
+        
+        const items = ['❤', '💖', '✨', '🌹', '小玲', '🌸', '💗', '💕', '小玲', '✨'];
+        const count = 25;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        
+        for (let i = 0; i < count; i++) {
+            const el = document.createElement('div');
+            const chosen = items[i % items.length];
+            el.innerText = chosen;
+            el.style.position = 'absolute';
+            el.style.zIndex = '9998';
+            el.style.userSelect = 'none';
+            el.style.pointerEvents = 'none';
+            
+            if (chosen === '小玲') {
+                el.style.fontSize = (Math.random() * 12 + 28) + 'px';
+                el.style.color = '#ff3366';
+                el.style.fontWeight = 'bold';
+                el.style.animation = 'colorShift 3s infinite alternate ease-in-out';
+                el.style.fontFamily = "'Microsoft YaHei', sans-serif";
+            } else if (chosen === '✨') {
+                el.style.fontSize = (Math.random() * 10 + 20) + 'px';
+                el.style.color = '#ffcc00';
+                el.style.textShadow = '0 0 10px #ffcc00, 0 0 20px #ffffff';
+            } else {
+                el.style.fontSize = (Math.random() * 15 + 25) + 'px';
+                el.style.color = '#ff3366';
+                el.style.textShadow = '0 0 12px rgba(255, 51, 102, 0.7)';
             }
             
-            heart.style.userSelect = 'none';
-            heart.style.pointerEvents = 'none';
+            el.style.transition = 'transform 0.1s ease-out';
+            overlay.appendChild(el);
             
-            // Drifts in a random 360-degree direction (Exploding/Floating all over!)
-            const duration = Math.random() * 2.5 + 3.0; // 3.0 to 5.5s
-            heart.style.transition = 'all ' + duration + 's cubic-bezier(0.1, 0.5, 0.2, 1)';
+            const px = Math.random() * (w - 200) + 50;
+            const py = Math.random() * (h - 200) + 50;
             
-            overlay.appendChild(heart);
+            const vx = (Math.random() * 3 + 2.5) * (Math.random() > 0.5 ? 1 : -1);
+            const vy = (Math.random() * 3 + 2.5) * (Math.random() > 0.5 ? 1 : -1);
             
-            setTimeout(() => {
-                heart.style.opacity = Math.random() * 0.7 + 0.3;
-                const dx = Math.random() * 400 - 200; // Float left or right
-                const dy = Math.random() * 400 - 200; // Float up or down
-                const scale = Math.random() * 1.3 + 0.6; // Scale shift
-                const rot = Math.random() * 720 - 360; // Rotation angle
-                heart.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) scale(' + scale + ') rotate(' + rot + 'deg)';
-            }, 30);
-            
-            setTimeout(() => {
-                heart.style.transition = 'opacity 0.8s ease-out';
-                heart.style.opacity = '0';
-                setTimeout(() => heart.remove(), 800);
-            }, (duration - 0.8) * 1000);
-        }, 60);
+            bounceParticles.push({
+                el: el,
+                x: px,
+                y: py,
+                vx: vx,
+                vy: vy,
+                size: chosen === '小玲' ? 120 : 50
+            });
+        }
+        
+        updateBounce();
+    }
 
-        // --- 🚀 EXTRA ROMANTIC: Interactive Mouse Cursor Sparkle Trail! ---
-        window.addEventListener('mousemove', triggerCursorTrail);
+    function updateBounce() {
+        if (currentVisualMode !== 'bounce') return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        
+        bounceParticles.forEach(p => {
+            p.x += p.vx;
+            p.y += p.vy;
+            
+            if (p.x < 10) {
+                p.x = 10;
+                p.vx = -p.vx;
+                p.el.style.transform = 'scale(1.25)';
+                setTimeout(() => { p.el.style.transform = 'scale(1)'; }, 100);
+            } else if (p.x > w - p.size) {
+                p.x = w - p.size;
+                p.vx = -p.vx;
+                p.el.style.transform = 'scale(1.25)';
+                setTimeout(() => { p.el.style.transform = 'scale(1)'; }, 100);
+            }
+            
+            if (p.y < 10) {
+                p.y = 10;
+                p.vy = -p.vy;
+                p.el.style.transform = 'scale(1.25)';
+                setTimeout(() => { p.el.style.transform = 'scale(1)'; }, 100);
+            } else if (p.y > h - 80) {
+                p.y = h - 80;
+                p.vy = -p.vy;
+                p.el.style.transform = 'scale(1.25)';
+                setTimeout(() => { p.el.style.transform = 'scale(1)'; }, 100);
+            }
+            
+            p.el.style.left = p.x + 'px';
+            p.el.style.top = p.y + 'px';
+        });
+        
+        bounceAnimationId = requestAnimationFrame(updateBounce);
+    }
+
+    function stopBounceEngine() {
+        if (bounceAnimationId) {
+            cancelAnimationFrame(bounceAnimationId);
+            bounceAnimationId = null;
+        }
+        bounceParticles.forEach(p => {
+            p.el.style.transition = 'opacity 0.5s ease-out';
+            p.el.style.opacity = '0';
+            setTimeout(() => p.el.remove(), 500);
+        });
+        bounceParticles = [];
     }
 
     function triggerCursorTrail(e) {
         const overlay = document.getElementById('hearts-overlay');
         if (!overlay) return;
         
-        // Spawn 2 sparkles/hearts per mousemove event for rich trails
         for (let i = 0; i < 2; i++) {
             const trail = document.createElement('div');
             const items = ['❤', '💖', '✨', '🌹', '小玲'];
@@ -1118,10 +1291,15 @@ window.onload = function () {
 
     function stopFloatingHearts() {
         window.removeEventListener('mousemove', triggerCursorTrail);
-        if (heartInterval) {
-            clearInterval(heartInterval);
-            heartInterval = null;
+        if (modeInterval) {
+            clearInterval(modeInterval);
+            modeInterval = null;
         }
+        if (spawnInterval) {
+            clearInterval(spawnInterval);
+            spawnInterval = null;
+        }
+        stopBounceEngine();
         const overlay = document.getElementById('hearts-overlay');
         if (overlay) {
             overlay.style.transition = 'opacity 2.0s ease-out';
