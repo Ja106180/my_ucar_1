@@ -851,13 +851,41 @@ window.onload = function () {
         serviceType: 'std_srvs/SetBool'
     });
 
-    safeUI('switch-voice-dir', el => {
-        el.onchange = () => {
-            const enable = el.checked;
-            toggleVoiceSrv.callService(new ROSLIB.ServiceRequest({ data: enable }), (res) => {
-                if (!res.success) {
-                    alert("语音方位检测设置失败: " + res.message);
-                    el.checked = !enable; // revert
+    let isVoiceActive = false;
+
+    safeUI('btn-toggle-voice', el => {
+        el.onclick = () => {
+            const nextState = !isVoiceActive;
+            el.disabled = true;
+            el.innerText = nextState ? "正在启动..." : "正在关闭...";
+            
+            toggleVoiceSrv.callService(new ROSLIB.ServiceRequest({ data: nextState }), (res) => {
+                el.disabled = false;
+                if (res.success) {
+                    isVoiceActive = nextState;
+                    if (isVoiceActive) {
+                        el.innerText = "🛑 关闭语音方位检测";
+                        el.classList.add("btn-danger");
+                        safeUI('voice-awake-status', statusEl => {
+                            statusEl.innerText = '已启动 (休眠中)';
+                            statusEl.className = 'status-badge online';
+                            statusEl.style.background = '#238636';
+                        });
+                    } else {
+                        el.innerText = "开启语音方位检测";
+                        el.classList.remove("btn-danger");
+                        safeUI('voice-awake-status', statusEl => {
+                            statusEl.innerText = '未启动';
+                            statusEl.className = 'status-badge offline';
+                            statusEl.style.background = '';
+                        });
+                        safeUI('voice-awake-angle', angleEl => {
+                            angleEl.innerText = '--';
+                        });
+                    }
+                } else {
+                    alert("操作失败: " + res.message);
+                    el.innerText = isVoiceActive ? "🛑 关闭语音方位检测" : "开启语音方位检测";
                 }
             });
         };
@@ -870,13 +898,16 @@ window.onload = function () {
         messageType: 'std_msgs/Int8'
     });
     awakeFlagTopic.subscribe((msg) => {
+        if (!isVoiceActive) return;
         safeUI('voice-awake-status', el => {
             if (msg.data === 1) {
                 el.innerText = '已唤醒';
                 el.className = 'status-badge online';
+                el.style.background = '#e6a23c'; // Orange-gold for awake status
             } else {
-                el.innerText = '休眠';
-                el.className = 'status-badge offline';
+                el.innerText = '已启动 (休眠中)';
+                el.className = 'status-badge online';
+                el.style.background = '#238636'; // Standard active green
             }
         });
     });
@@ -888,6 +919,7 @@ window.onload = function () {
         messageType: 'std_msgs/Int32'
     });
     awakeAngleTopic.subscribe((msg) => {
+        if (!isVoiceActive) return;
         safeUI('voice-awake-angle', el => {
             el.innerText = msg.data + '°';
         });

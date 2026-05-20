@@ -33,17 +33,13 @@
             </div>
             
             <div class="panel voice-panel">
-                <h3>语音交互</h3>
-                <div class="status-item">
-                    <span>语音方位检测:</span>
-                    <label class="switch">
-                        <input type="checkbox" id="switch-voice-dir">
-                        <span class="slider round"></span>
-                    </label>
+                <h3>语音方位检测</h3>
+                <div class="control-group">
+                    <button id="btn-toggle-voice" class="btn" style="width: 100%;">开启语音方位检测</button>
                 </div>
-                <div class="status-item">
-                    <span>当前状态:</span>
-                    <span id="voice-awake-status" class="status-badge offline">休眠</span>
+                <div class="status-item" style="margin-top: 10px;">
+                    <span>运行状态:</span>
+                    <span id="voice-awake-status" class="status-badge offline">未启动</span>
                 </div>
                 <div class="status-item">
                     <span>声源方位:</span>
