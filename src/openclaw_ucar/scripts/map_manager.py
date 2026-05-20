@@ -28,6 +28,7 @@ class MapManager:
         self.mapping_process = None
         self.map_server_process = None
         self.voice_direction_process = None
+        self.heart_dance_process = None
         
         # Route State Publisher (Latched)
         self.active_route_pub = rospy.Publisher('/openclaw/active_route', String, queue_size=1, latch=True)
@@ -40,6 +41,7 @@ class MapManager:
         rospy.Service('~delete_map', DeleteMap, self.handle_delete_map)
         rospy.Service('~clear_region', ClearRegion, self.handle_clear_region)
         rospy.Service('~toggle_voice_direction', SetBool, self.handle_toggle_voice_direction)
+        rospy.Service('~toggle_heart_dance', SetBool, self.handle_toggle_heart_dance)
         
         # Route Services
         rospy.Service('~list_routes', ListRoutes, self.handle_list_routes)
@@ -318,6 +320,43 @@ class MapManager:
                 return SetBoolResponse(success=True, message="Voice direction detection stopped successfully.")
         except Exception as e:
             rospy.logerr("Error toggling voice direction: %s", str(e))
+            return SetBoolResponse(success=False, message=str(e))
+
+    def handle_toggle_heart_dance(self, req):
+        enable = req.data
+        rospy.loginfo("Toggle Heart Dance: %s", enable)
+        try:
+            from geometry_msgs.msg import Twist
+            if enable:
+                if self.heart_dance_process and self.heart_dance_process.poll() is None:
+                    return SetBoolResponse(success=True, message="Heart dance already running.")
+                
+                # Make sure to kill any existing dance processes to prevent conflicts
+                try:
+                    subprocess.call(["pkill", "-f", "heart_dance"])
+                except: pass
+                
+                rospy.loginfo("Starting Heart Dance...")
+                self.heart_dance_process = subprocess.Popen(["rosrun", "openclaw_ucar", "heart_dance.py"])
+                return SetBoolResponse(success=True, message="Heart dance started! Enjoy the show!")
+            else:
+                if self.heart_dance_process:
+                    self.heart_dance_process.send_signal(signal.SIGINT)
+                    self.heart_dance_process = None
+                
+                try:
+                    subprocess.call(["pkill", "-f", "heart_dance"])
+                except: pass
+                
+                # Publish zero velocity to ensure it stops immediately
+                stop_pub = rospy.Publisher('/cmd_vel', Twist, queue_size=1)
+                rospy.sleep(0.1)
+                stop_pub.publish(Twist())
+                
+                rospy.loginfo("Heart Dance stopped.")
+                return SetBoolResponse(success=True, message="Heart dance stopped successfully.")
+        except Exception as e:
+            rospy.logerr("Error toggling heart dance: %s", str(e))
             return SetBoolResponse(success=False, message=str(e))
 
 if __name__ == '__main__':

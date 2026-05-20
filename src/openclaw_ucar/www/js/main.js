@@ -924,4 +924,104 @@ window.onload = function () {
             el.innerText = msg.data + '°';
         });
     });
+
+    // 10. 520 Heart Dance Controller
+    const toggleHeartDanceSrv = new ROSLIB.Service({
+        ros: ros,
+        name: '/map_manager/toggle_heart_dance',
+        serviceType: 'std_srvs/SetBool'
+    });
+
+    let isHeartActive = false;
+    let heartInterval = null;
+
+    function startFloatingHearts() {
+        if (heartInterval) return;
+        let overlay = document.getElementById('hearts-overlay');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'hearts-overlay';
+            overlay.style.position = 'fixed';
+            overlay.style.top = '0';
+            overlay.style.left = '0';
+            overlay.style.width = '100vw';
+            overlay.style.height = '100vh';
+            overlay.style.pointerEvents = 'none';
+            overlay.style.zIndex = '99999';
+            overlay.style.overflow = 'hidden';
+            overlay.style.opacity = '1';
+            document.body.appendChild(overlay);
+        }
+        
+        const heartEmojis = ['❤', '💖', '💗', '💕', '🌹', '🌸'];
+        
+        heartInterval = setInterval(() => {
+            const heart = document.createElement('div');
+            heart.innerText = heartEmojis[Math.floor(Math.random() * heartEmojis.length)];
+            heart.style.position = 'absolute';
+            heart.style.bottom = '-50px';
+            heart.style.left = Math.random() * 100 + 'vw';
+            heart.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            heart.style.color = '#ff3366';
+            heart.style.opacity = Math.random() * 0.5 + 0.5;
+            heart.style.userSelect = 'none';
+            heart.style.pointerEvents = 'none';
+            
+            const duration = Math.random() * 3 + 3; // 3 to 6 seconds
+            heart.style.transition = 'transform ' + duration + 's linear, opacity ' + duration + 's ease-out';
+            
+            overlay.appendChild(heart);
+            
+            setTimeout(() => {
+                heart.style.transform = 'translateY(-110vh) translateX(' + (Math.random() * 200 - 100) + 'px) rotate(' + (Math.random() * 360) + 'deg)';
+                heart.style.opacity = '0';
+            }, 50);
+            
+            setTimeout(() => {
+                heart.remove();
+            }, duration * 1000 + 100);
+        }, 300);
+    }
+
+    function stopFloatingHearts() {
+        if (heartInterval) {
+            clearInterval(heartInterval);
+            heartInterval = null;
+        }
+        const overlay = document.getElementById('hearts-overlay');
+        if (overlay) {
+            overlay.style.transition = 'opacity 2.0s ease-out';
+            overlay.style.opacity = '0';
+            setTimeout(() => {
+                overlay.remove();
+            }, 2000);
+        }
+    }
+
+    safeUI('btn-heart-dance', el => {
+        el.onclick = () => {
+            const nextState = !isHeartActive;
+            el.disabled = true;
+            el.innerText = nextState ? "正在唤醒爱心舞..." : "正在停止...";
+            
+            toggleHeartDanceSrv.callService(new ROSLIB.ServiceRequest({ data: nextState }), (res) => {
+                el.disabled = false;
+                if (res.success) {
+                    isHeartActive = nextState;
+                    if (isHeartActive) {
+                        el.innerText = "💖 520 甜蜜热舞中 (点击停止) 💖";
+                        el.style.background = "linear-gradient(135deg, #ff0055 0%, #ff3366 100%)";
+                        startFloatingHearts();
+                    } else {
+                        el.innerText = "开启 520 爱心舞";
+                        el.style.background = "linear-gradient(135deg, #ff3366 0%, #ff6699 100%)";
+                        stopFloatingHearts();
+                    }
+                } else {
+                    alert("开启浪漫之舞失败: " + res.message);
+                    el.innerText = isHeartActive ? "💖 520 甜蜜热舞中 (点击停止) 💖" : "开启 520 爱心舞";
+                }
+            });
+        };
+    });
 };
