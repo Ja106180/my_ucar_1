@@ -5,7 +5,7 @@ import rospy
 import os
 import subprocess
 import signal
-from std_srvs.srv import Trigger, TriggerResponse
+from std_srvs.srv import Trigger, TriggerResponse, SetBool, SetBoolResponse
 from openclaw_ucar.srv import SaveMap, SaveMapResponse, ListMaps, ListMapsResponse, LoadMap, LoadMapResponse, DeleteMap, DeleteMapResponse, ClearRegion, ClearRegionResponse
 from openclaw_ucar.srv import SaveRoute, SaveRouteResponse, ListRoutes, ListRoutesResponse, LoadRoute, LoadRouteResponse, DeleteRoute, DeleteRouteResponse
 from std_msgs.msg import String
@@ -27,6 +27,7 @@ class MapManager:
             
         self.mapping_process = None
         self.map_server_process = None
+        self.voice_direction_process = None
         
         # Route State Publisher (Latched)
         self.active_route_pub = rospy.Publisher('/openclaw/active_route', String, queue_size=1, latch=True)
@@ -38,6 +39,7 @@ class MapManager:
         rospy.Service('~load_map', LoadMap, self.handle_load_map)
         rospy.Service('~delete_map', DeleteMap, self.handle_delete_map)
         rospy.Service('~clear_region', ClearRegion, self.handle_clear_region)
+        rospy.Service('~toggle_voice_direction', SetBool, self.handle_toggle_voice_direction)
         
         # Route Services
         rospy.Service('~list_routes', ListRoutes, self.handle_list_routes)
@@ -284,6 +286,39 @@ class MapManager:
                 rospy.loginfo("No routes found to auto-load.")
         except Exception as e:
             rospy.logerr("Error auto-loading route: %s", str(e))
+
+    def handle_toggle_voice_direction(self, req):
+        enable = req.data
+        rospy.loginfo("Toggle Voice Direction Detection: %s", enable)
+        try:
+            if enable:
+                if self.voice_direction_process and self.voice_direction_process.poll() is None:
+                    return SetBoolResponse(success=True, message="Voice direction detection already running.")
+                
+                # Make sure to kill any existing voice processes to prevent conflicts
+                try:
+                    subprocess.call(["pkill", "-f", "voice_control"])
+                    rospy.sleep(0.5)
+                except: pass
+                
+                rospy.loginfo("Starting Voice Direction Detection...")
+                self.voice_direction_process = subprocess.Popen(["roslaunch", "xf_mic_asr_offline", "test_angle_detection.launch"])
+                return SetBoolResponse(success=True, message="Voice direction detection started successfully.")
+            else:
+                if self.voice_direction_process:
+                    self.voice_direction_process.send_signal(signal.SIGINT)
+                    self.voice_direction_process = None
+                
+                # Aggressively kill to release USB resources immediately
+                try:
+                    subprocess.call(["pkill", "-f", "voice_control"])
+                except: pass
+                
+                rospy.loginfo("Voice Direction Detection stopped.")
+                return SetBoolResponse(success=True, message="Voice direction detection stopped successfully.")
+        except Exception as e:
+            rospy.logerr("Error toggling voice direction: %s", str(e))
+            return SetBoolResponse(success=False, message=str(e))
 
 if __name__ == '__main__':
     try:

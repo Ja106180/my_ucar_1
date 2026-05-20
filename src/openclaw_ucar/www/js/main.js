@@ -843,4 +843,53 @@ window.onload = function () {
             new ROSLIB.Service({ ros: ros, name: '/map_manager/delete_map', serviceType: 'openclaw_ucar/DeleteMap' }).callService(new ROSLIB.ServiceRequest({ map_name: name }), (res) => { alert(res.message); updateMapList(); });
         }
     });
+
+    // 9. Voice Interaction (VAD / Direction Detection)
+    const toggleVoiceSrv = new ROSLIB.Service({
+        ros: ros,
+        name: '/map_manager/toggle_voice_direction',
+        serviceType: 'std_srvs/SetBool'
+    });
+
+    safeUI('switch-voice-dir', el => {
+        el.onchange = () => {
+            const enable = el.checked;
+            toggleVoiceSrv.callService(new ROSLIB.ServiceRequest({ data: enable }), (res) => {
+                if (!res.success) {
+                    alert("语音方位检测设置失败: " + res.message);
+                    el.checked = !enable; // revert
+                }
+            });
+        };
+    });
+
+    // Subscribe to Awake Flag (1 = awake, 0 = sleep)
+    const awakeFlagTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/awake_flag',
+        messageType: 'std_msgs/Int8'
+    });
+    awakeFlagTopic.subscribe((msg) => {
+        safeUI('voice-awake-status', el => {
+            if (msg.data === 1) {
+                el.innerText = '已唤醒';
+                el.className = 'status-badge online';
+            } else {
+                el.innerText = '休眠';
+                el.className = 'status-badge offline';
+            }
+        });
+    });
+
+    // Subscribe to Awake Angle
+    const awakeAngleTopic = new ROSLIB.Topic({
+        ros: ros,
+        name: '/mic/awake/angle',
+        messageType: 'std_msgs/Int32'
+    });
+    awakeAngleTopic.subscribe((msg) => {
+        safeUI('voice-awake-angle', el => {
+            el.innerText = msg.data + '°';
+        });
+    });
 };
