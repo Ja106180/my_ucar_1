@@ -301,8 +301,28 @@ class MapManager:
                     rospy.sleep(0.5)
                 except: pass
                 
-                rospy.loginfo("Starting Voice Direction Detection...")
-                self.voice_direction_process = subprocess.Popen(["roslaunch", "xf_mic_asr_offline", "test_angle_detection.launch"])
+                # Dynamically locate xf_mic_asr_offline to fix LD_LIBRARY_PATH for autostart
+                env = os.environ.copy()
+                try:
+                    import rospkg
+                    rp = rospkg.RosPack()
+                    package_path = rp.get_path('xf_mic_asr_offline')
+                except Exception:
+                    package_path = "/home/ucar/ucar_ws/src/xf_mic_asr_offline/xf_mic_asr_offline"
+                
+                lib_paths = [
+                    os.path.join(package_path, "lib", "arm64"),
+                    os.path.join(package_path, "lib", "x86"),
+                    os.path.join(package_path, "lib", "x64")
+                ]
+                current_ld = env.get('LD_LIBRARY_PATH', '')
+                env['LD_LIBRARY_PATH'] = ':'.join(lib_paths) + (':' + current_ld if current_ld else '')
+                
+                rospy.loginfo("Starting Voice Direction Detection with updated LD_LIBRARY_PATH...")
+                self.voice_direction_process = subprocess.Popen(
+                    ["roslaunch", "xf_mic_asr_offline", "test_angle_detection.launch"],
+                    env=env
+                )
                 return SetBoolResponse(success=True, message="Voice direction detection started successfully.")
             else:
                 if self.voice_direction_process:
